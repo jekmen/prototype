@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Umbra Plasma
-  m_Shader: {fileID: 4800000, guid: 6b8d0b47b5f45cb418f94491c6bf8054, type: 3}
+  m_Shader: {fileID: 4800000, guid: c2d8423f3bd5472f88ea38032aff8ff2, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -22,16 +22,21 @@ Material:
   m_LockedProperties:
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs: []
+    m_TexEnvs:
+    - _Flow:
+        m_Texture: {fileID: 2800000, guid: 4a32062926437d444ab00bb3e1c30d80, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Cells: 3.2
-    - _Distortion: 8
+    - _Cells: 3.75
+    - _Distortion: 5.2
     - _Fade: 1
-    - _Intensity: 1.08
+    - _Intensity: 1
     - _Phase: 0
     - _Thrust: 1
     m_Colors:
-    - _Core: {r: 1, g: 0.75, b: 0.36, a: 1}
-    - _Edge: {r: 1, g: 0.092, b: 0.017, a: 1}
+    - _Core: {r: 1, g: 0.81, b: 0.74, a: 1}
+    - _Mantle: {r: 1, g: 0.067, b: 0.021, a: 1}
+    - _Edge: {r: 1, g: 0.004, b: 0.029, a: 1}
   m_BuildTextureStacks: []

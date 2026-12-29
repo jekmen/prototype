@@ -173,7 +173,8 @@ Dogfight camera shows the split.
 ## Combat effects
 
 Effects live in `Content/Effects`. Particle System prefabs use Unity's built-in **Particles/Standard Unlit**
-shader. The shield and fighter exhausts also use `Shield.shader` and `ExhaustPlume.shader` for refraction.
+shader. The shield uses `Shield.shader` for refraction. Vigil and Umbra use `ExhaustPlume.shader` and
+`SlotExhaust.shader` respectively for the plasma and heat shimmer.
 
 | Prefab | Played for |
 |---|---|
@@ -182,7 +183,7 @@ shader. The shield and fighter exhausts also use `Shield.shader` and `ExhaustPlu
 | `HitSurface` | Shots hitting rocks and other colliders |
 | `ExplosionShip`, `ExplosionMissile` | Ship deaths, missile and flak detonations; a small pop for missiles shot down, out of fuel or hitting before arming |
 | `EngineExhaust` | Default looping exhaust for each nozzle |
-| `Vigil Exhaust`, `Umbra Exhaust` | Blue circular jets on patrol fighters and orange slot jets on pirate fighters |
+| `Vigil Exhaust`, `Umbra Exhaust` | Blue circular jets on patrol fighters and crimson slot jets on pirate fighters |
 | `MissileFlame` | Each missile and torpedo while its motor burns, scaled by the profile's **Width** and tinted with **Flame Color** |
 
 `CombatEffects` (one per scene) holds the prefab references, listens to `ProjectileSystem` and `MissileSystem`,
@@ -208,7 +209,11 @@ The fighter exhausts combine local particles with a volumetric jet. The `Plasma`
 Its scale sets the width, height and full-throttle length. Place the front face inside the nozzle.
 `ShipEffects` smooths thrust changes and keeps this face fixed through boost and shutdown. Edit the
 `Vigil Plasma` or `Umbra Plasma` material to tune the hot core, outer plasma, intensity, shock cells and heat
-refraction in pixels. The jets share a single background capture per camera in the Built-in pipeline.
+refraction in pixels. On Umbra, **Inner plasma** controls the transition from the white core to the red wake.
+`ExhaustPlume` mirrors the slot profile using the nozzle's local X position. Keep the exhaust root at the
+nozzle and the `Plasma` child directly under it. The **Turbulence** texture (`PlasmaFlow.png`) drives
+both the flow and the heat shimmer. Use a tileable RGB texture with sRGB off, Repeat wrapping and mipmaps.
+Both shaders share a single background capture per camera in the Built-in pipeline.
 The volume fades out at **Detail Distance** (150 m by default). Particles continue to **Cull Distance**.
 
 Edit the prefabs directly to change the look. **Tools > SpaceAI2 > Build Effect Prefabs** regenerates the muzzle

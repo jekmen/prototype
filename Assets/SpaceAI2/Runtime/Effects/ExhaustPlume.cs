@@ -10,6 +10,7 @@ namespace SpaceAI2
 
         private static readonly int ThrustId = Shader.PropertyToID("_Thrust");
         private static readonly int PhaseId = Shader.PropertyToID("_Phase");
+        private static readonly int SideId = Shader.PropertyToID("_Side");
         private static readonly int FadeId = Shader.PropertyToID("_Fade");
         private MeshRenderer volume;
         private MaterialPropertyBlock properties;
@@ -22,6 +23,8 @@ namespace SpaceAI2
             start = transform.localPosition.z - length * 0.5f;
             properties = new MaterialPropertyBlock();
             properties.SetFloat(PhaseId, Mathf.Repeat(GetInstanceID() * 0.618034f, 1f));
+            // Exhaust prefabs face aft. Local +X points toward the ship's port side.
+            if (transform.parent != null) properties.SetFloat(SideId, -Mathf.Sign(transform.parent.localPosition.x));
         }
 
         internal void SetThrust(float thrust, float distanceSquared)
