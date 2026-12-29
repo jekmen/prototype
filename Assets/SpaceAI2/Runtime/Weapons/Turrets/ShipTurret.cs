@@ -72,6 +72,10 @@ namespace SpaceAI2
         [Header("Visual")]
         [SerializeField] private Transform yawPivot;
         [SerializeField] private Transform pitchPivot;
+        [Tooltip("Optional sliding barrels under Pitch, in firing order. Their local origins are the muzzles. Overrides the count, spacing and length above.")]
+        [SerializeField] private Transform[] slidingBarrels;
+        [SerializeField, Min(0f)] private float recoilDistance = 0.18f;
+        [SerializeField, Min(0.01f)] private float returnTime = 0.16f;
 
         private readonly List<SpaceShip> scratch = new List<SpaceShip>();
         private SpaceShip ship;
@@ -84,6 +88,8 @@ namespace SpaceAI2
         private float retarget;
         private float cooldown;
         private int barrel;
+        private Vector3[] muzzlePositions;
+        private float[] recoil;
 
         public event Action<ShipTurret> Fired;
 
@@ -166,7 +172,20 @@ namespace SpaceAI2
         private void Awake()
         {
             ship = GetComponentInParent<SpaceShip>();
+            if (ship == null)
+            {
+                enabled = false;
+                return;
+            }
             subsystem = GetComponent<Subsystem>();
+            if (pitchPivot != null && slidingBarrels != null && slidingBarrels.Length > 0 &&
+                Array.TrueForAll(slidingBarrels, t => t != null && t.parent == pitchPivot))
+            {
+                muzzlePositions = new Vector3[slidingBarrels.Length];
+                recoil = new float[slidingBarrels.Length];
+                for (int i = 0; i < slidingBarrels.Length; i++)
+                    muzzlePositions[i] = slidingBarrels[i].localPosition;
+            }
             var own = new List<Collider>();
             foreach (Collider collider in ship.GetComponentsInChildren<Collider>(true))
                 if (!collider.transform.IsChildOf(transform)) own.Add(collider);
@@ -216,6 +235,13 @@ namespace SpaceAI2
         {
             if (yawPivot != null) yawPivot.localRotation = Quaternion.Euler(0f, yaw.Angle, 0f);
             if (pitchPivot != null) pitchPivot.localRotation = Quaternion.Euler(-pitch.Angle, 0f, 0f);
+            if (recoil == null) return;
+            for (int i = 0; i < recoil.Length; i++)
+            {
+                if (recoil[i] <= 0f) continue;
+                recoil[i] = Mathf.Max(0f, recoil[i] - Time.deltaTime / returnTime);
+                slidingBarrels[i].localPosition = muzzlePositions[i] - Vector3.forward * (recoilDistance * recoil[i] * recoil[i]);
+            }
         }
 
         private void Traverse(float wantedYaw, float wantedPitch, float dt)
@@ -230,14 +256,25 @@ namespace SpaceAI2
         private bool Fire(Vector3 direction, float time)
         {
             Quaternion rotation = Quaternion.LookRotation(direction, transform.up);
-            float offset = barrels > 1 ? (barrel / (barrels - 1f) - 0.5f) * barrelSpacing : 0f;
-            Vector3 origin = transform.position + rotation * new Vector3(offset, 0f, barrelLength);
+            Vector3 origin;
+            if (muzzlePositions != null)
+            {
+                // Visual pivots are a frame behind physics. Rebuild the current pose from the two axes.
+                Vector3 local = pitchPivot.localPosition + Quaternion.Euler(-pitch.Angle, 0f, 0f) * muzzlePositions[barrel];
+                origin = transform.TransformPoint(Quaternion.Euler(0f, yaw.Angle, 0f) * local);
+            }
+            else
+            {
+                float offset = barrels > 1 ? (barrel / (barrels - 1f) - 0.5f) * barrelSpacing : 0f;
+                origin = transform.position + rotation * new Vector3(offset, 0f, barrelLength);
+            }
             if (!IsClear(origin, direction, weapon.Range))
             {
                 BlockedShots++;
                 return false;
             }
-            barrel = (barrel + 1) % barrels;
+            if (recoil != null) recoil[barrel] = 1f;
+            barrel = (barrel + 1) % (muzzlePositions?.Length ?? barrels);
 
             if (weapon.Spread > 0f)
             {

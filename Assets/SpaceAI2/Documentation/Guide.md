@@ -184,6 +184,7 @@ shader. The shield uses `Shield.shader` for refraction. Vigil and Umbra use `Exh
 | `ExplosionShip`, `ExplosionMissile` | Ship deaths, missile and flak detonations; a small pop for missiles shot down, out of fuel or hitting before arming |
 | `EngineExhaust` | Default looping exhaust for each nozzle |
 | `Vigil Exhaust`, `Umbra Exhaust` | Blue circular jets on patrol fighters and crimson slot jets on pirate fighters |
+| `Bastion Exhaust`, `Reaver Exhaust` | Blue annular jets and paired red sheets of plasma on the corvettes |
 | `MissileFlame` | Each missile and torpedo while its motor burns, scaled by the profile's **Width** and tinted with **Flame Color** |
 
 `CombatEffects` (one per scene) holds the prefab references, listens to `ProjectileSystem` and `MissileSystem`,
@@ -228,6 +229,9 @@ flash, hits, exhaust, missile flame, trail material and the shield material if m
 | `Fighter` | Patrol Vigil with twin side guns and a veteran AI pilot |
 | `Fighter Red` | Pirate Umbra with forward gun rails. This variant replaces all three hull meshes, the material, muzzle positions, exhaust settings and shield size |
 | `Player Fighter` | Patrol Vigil with `PlayerPilot`, a cannon, heat seekers, cockpit instruments and a `Cockpit Eye` camera point |
+| `Bastion` | 38 m patrol corvette with eight Sentinel turrets |
+| `Reaver` | 35 m pirate corvette with eight Ravager turrets |
+| `Sentinel Turret`, `Ravager Turret` | Reusable twin guns with independent targeting, recoil and subsystem damage |
 | `Cruiser` | 52 m cruiser with point defense, two flak and a twin main gun turrets, and three engines, each a subsystem |
 | `Transport` | 137 m freighter of the traders faction with four point defense turrets and an engine subsystem, `Passive` |
 
@@ -235,6 +239,7 @@ flash, hits, exhaust, missile flame, trail material and the shield material if m
 |---|---|---|
 | Quickstart | Patrol, pirates and traders as three factions in an asteroid field, two freighters on a route with escorts, a cruiser on each side, UnityEvents and faction changes feeding an event log, respawns, AI overlay | Tab, F3 |
 | Turret Strike | Six aces ordered to destroy only a cruiser's turrets, attack runs close along the hull; switch the priority to turrets, point defense, engines or hull, repair the cruiser | 1–4, R, Tab |
+| Corvette Duel | Bastion and Reaver follow opposing patrol routes. Tab changes ships and F3 toggles the AI overlay. Both ships respawn after destruction. | Tab, F3 |
 | Dogfight | 10 v 10 among 300 asteroids, aces with radar missiles and veterans with heat seekers, stats and cost overlay | Tab, R |
 | Dogfight Player | The same fight with you in one of the blue seats, starting in the cockpit, and a red cruiser whose subsystems are marked on the HUD: point the nose at one to lock missiles on it | C, R |
 
@@ -246,6 +251,33 @@ from its **Cockpit** transform with C. In the cockpit, `CockpitDisplays` drives 
 and hull bars, an attitude horizon, missile and lock state, and a top-down radar with the distance to the target.
 The interior is one merged mesh (`Content/Models/Cockpit_Interior_Merged.asset`); only the moving screen parts are
 separate objects.
+
+### Corvettes
+
+Add one `SpaceAI Systems` prefab to the scene and assign a `ShipRoute` to each corvette's `CombatBrain`.
+The pilots use `Passive` engagement to stay on their routes while the turrets select targets independently.
+Each deck carries two main guns for large ships and two smaller aft mounts for point defense. The four
+ventral mounts face down. Each turret is a nested prefab with its own `Subsystem` and two hitboxes.
+
+To reuse a turret, parent it to a ship with local +Y pointing away from the deck and +Z along its resting
+aim. Set **Role** and **Weapon** on the instance. The two **Sliding Barrels** are direct children of
+`Yaw/Pitch`. Place their origins at the muzzle tips in the resting pose. `ShipTurret` fires in array order
+and moves each barrel back along local Z. Leave the array empty to use barrel count, spacing and length.
+
+The hull and each turret have separate three-level LOD groups. Triangle counts for a turret include both
+barrels. All levels share one set of base color, normal and mask maps per model.
+
+| Model | LOD0 | LOD1 | LOD2 | Maps |
+|---|---:|---:|---:|---:|
+| Bastion hull | 77,248 | 19,500 | 6,200 | 4K |
+| Reaver hull | 64,560 | 19,500 | 6,200 | 4K |
+| Sentinel turret | 13,166 | 2,814 | 798 | 2K |
+| Ravager turret | 14,424 | 2,778 | 816 | 2K |
+
+Each `ShipEffects` component places two exhausts at the nozzle positions in ship space.
+`CorvetteExhaust.shader` draws three arcs of plasma around Bastion's central spike. On Reaver, **Split chevron**
+starts two sheets of plasma at the angled lips of each nozzle and merges them downstream. Adjust
+**Heat refraction** and **Shock cells** on the corresponding plasma material to tune the wake.
 
 ### Fighter hulls
 

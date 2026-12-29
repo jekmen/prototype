@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9295f58e3a1c4444fbac5b02b7e8e093, type: 3}
+  m_Name: Bastion Battery
+  m_EditorClassIdentifier:
+  Kind: 0
+  Damage: 20
+  BlastRadius: 20
+  FireRate: 2.5
+  MuzzleSpeed: 1140
+  Range: 1650
+  Spread: 0.22
+  TracerColor: {r: 0.14, g: 0.67, b: 1, a: 1}
+  TracerLength: 18
+  TracerWidth: 0.62
+  BeamTime: 0.06

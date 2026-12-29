@@ -29,8 +29,14 @@ namespace SpaceAI2
             // Some quality presets skip every level of a short group. Keep the hull visible
             // without changing the project's quality settings or duplicating any meshes.
             int skip = QualitySettings.maximumLODLevel;
-            if (skip == 0 || !visual.TryGetComponent(out LODGroup group) ||
-                group.lodCount == 0 || skip < group.lodCount) return;
+            if (skip == 0) return;
+            foreach (LODGroup group in visual.GetComponentsInChildren<LODGroup>(true))
+                KeepVisible(group, skip);
+        }
+
+        private static void KeepVisible(LODGroup group, int skip)
+        {
+            if (group.lodCount == 0 || skip < group.lodCount) return;
             var levels = group.GetLODs();
             if (skip + levels.Length > 8 || levels[0].screenRelativeTransitionHeight >= 1f)
             {
