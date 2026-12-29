@@ -1,6 +1,6 @@
 Shader "SpaceAI2/Flight Instruments"
 {
-    Properties { [PerRendererData] _MainTex ("Glyphs", 2D) = "white" {} }
+    Properties { [NoScaleOffset] _MainTex ("Glyph distance field", 2D) = "black" {} }
     SubShader
     {
         Tags { "Queue" = "Transparent+100" "RenderType" = "Transparent" "DisableBatching" = "True" }
@@ -12,6 +12,7 @@ Shader "SpaceAI2/Flight Instruments"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma target 3.0
             #include "UnityCG.cginc"
 
             sampler2D _MainTex;
@@ -40,9 +41,33 @@ Shader "SpaceAI2/Flight Instruments"
             half4 frag(Varyings i) : SV_Target
             {
                 half4 c = i.color;
-                half glyph = tex2D(_MainTex, i.uv).a;
-                // Glyphs use atlas UVs. Strokes encode distance from the centre in y.
-                if (i.uv.x >= 0) c.a *= smoothstep(.1,.82,glyph);
+                // The cockpit is projected at a fixed eye point. Keep the centre optically clear.
+                if (i.uv.x < -6.5)
+                {
+                    float2 p = float2((i.uv.x + 7.5) * 2.8, i.uv.y);
+                    float lens = length(p * float2(1.09, .93));
+                    half band = saturate(1 - abs(p.y + p.x * .56 + .48) * 4);
+                    half side = smoothstep(.44,1.14,lens);
+                    half reflected = band * band * side;
+                    float2 q = abs(p) - float2(.699,.428);
+                    half fringe = exp2(-abs(q.x + q.y * .32) * 19) * smoothstep(.31,.88,lens);
+                    c.rgb = lerp(half3(.055,.078,.115), c.rgb, saturate(.18 + .52 * reflected + .37 * fringe));
+                    c.a *= side * .11 + reflected * .064 + fringe * .078;
+                }
+                else if (i.uv.x < -4.5)
+                {
+                    float2 p = float2(i.uv.x * 2 + 11, i.uv.y);
+                    float r = length(p);
+                    float2 axis = float2(sin(_Time.y * 1.42),-cos(_Time.y * 1.42));
+                    float2 q = p / max(r,.001);
+                    float d = dot(q,axis);
+                    float behind = q.x * axis.y - q.y * axis.x;
+                    half trail = pow(saturate(d), 4) * smoothstep(-.012,.01,behind);
+                    half beam = exp2(-abs(behind) * 46 * r) * saturate(d);
+                    half sector = saturate((-.82-q.y)*16);
+                    c.a *= (1-smoothstep(.979,1,r)) *
+                        (.009 + .016 * r * r + .037 * sector + .13 * trail + .32 * beam);
+                }
                 else if (i.uv.x < -2.5)
                 {
                     float2 p = float2(2 * i.uv.x + 7, i.uv.y);
@@ -52,7 +77,14 @@ Shader "SpaceAI2/Flight Instruments"
                 else if (i.uv.x < -1.5)
                 {
                     float d = abs(i.uv.y);
-                    c.a *= saturate((1 - d) / max(fwidth(i.uv.y), .01) + .5);
+                    float aa = max(fwidth(i.uv.y),.015);
+                    c.a *= min(1,2 / aa) * saturate((1 - d) / aa + .5);
+                }
+                else if (i.uv.x >= 0)
+                {
+                    float glyph = tex2D(_MainTex, i.uv).r - .5;
+                    float aa = max(fwidth(glyph),.01);
+                    c.a *= smoothstep(-aa * .57, aa * .57, glyph);
                 }
                 return c;
             }

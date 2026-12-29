@@ -3,49 +3,34 @@ using UnityEngine;
 
 namespace SpaceAI2.Demo
 {
-    /// <summary>One dynamic mesh for the three displays and the collimated sight. Layout units are
+    /// <summary>One dynamic mesh for the displays and the collimated sight. Layout units are
     /// pixels at 900p and 70 degrees vertical FOV, relative to the optical axis, with Y down.</summary>
     internal sealed class InstrumentGraphics
     {
         public const float FocalLength = 642.67f;
         private const string Glyphs = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-./+:% ";
-        private const int FontSize = 40;
-        private readonly CharacterInfo[] glyph = new CharacterInfo[128];
+        private const float Cell = 1f / 8f;
         private readonly List<Vector3> vertices = new List<Vector3>(8192);
         private readonly List<Vector2> uv = new List<Vector2>(8192);
         private readonly List<Color32> colors = new List<Color32>(8192);
         private readonly List<int> indices = new List<int>(12288);
         private readonly Mesh mesh;
-        private readonly Font font;
-        private readonly MeshRenderer renderer;
-        private readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
-        private bool dirty = true;
         private static readonly Vector2 Fill = new Vector2(-1, 0);
-        private static readonly Vector2 EdgeA = new Vector2(-2, -1.5f);
-        private static readonly Vector2 EdgeB = new Vector2(-2, 1.5f);
+        private static readonly Vector2 EdgeA = new Vector2(-2, -2.5f);
+        private static readonly Vector2 EdgeB = new Vector2(-2, 2.5f);
         private float depth;
         private Vector2 origin;
+        private Vector2 axis;
+        public Vector2 Offset { get; set; }
 
-        public InstrumentGraphics(MeshFilter filter, MeshRenderer display)
+        public InstrumentGraphics(MeshFilter filter)
         {
             mesh = new Mesh { name = "Avionics" };
             mesh.MarkDynamic();
             filter.sharedMesh = mesh;
-            renderer = display;
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            Font.textureRebuilt += Invalidate;
         }
 
-        public void Dispose()
-        {
-            Font.textureRebuilt -= Invalidate;
-            Object.Destroy(mesh);
-        }
-
-        private void Invalidate(Font changed)
-        {
-            if (changed == font) dirty = true;
-        }
+        public void Dispose() => Object.Destroy(mesh);
 
         public void Begin()
         {
@@ -53,12 +38,6 @@ namespace SpaceAI2.Demo
             uv.Clear();
             colors.Clear();
             indices.Clear();
-            if (!dirty) return;
-            font.RequestCharactersInTexture(Glyphs, FontSize, FontStyle.Bold);
-            foreach (char c in Glyphs) font.GetCharacterInfo(c, out glyph[c], FontSize, FontStyle.Bold);
-            block.SetTexture("_MainTex", font.material.mainTexture);
-            renderer.SetPropertyBlock(block);
-            dirty = false;
         }
 
         public void Submit()
@@ -70,14 +49,16 @@ namespace SpaceAI2.Demo
             mesh.SetTriangles(indices, 0, true);
         }
 
-        public void Panel(float x, float y, float distance)
+        public void Panel(float x, float y, float distance, float radians = 0)
         {
-            origin = new Vector2(x, y);
+            origin = new Vector2(x, y) + new Vector2(Offset.x, -Offset.y) * (FocalLength / distance);
+            axis = radians == 0 ? Vector2.right : new Vector2(Mathf.Cos(radians), Mathf.Sin(radians));
             depth = distance;
         }
 
         private void Point(Vector2 p, Color32 color, Vector2 texcoord)
         {
+            p = new Vector2(p.x * axis.x - p.y * axis.y, p.x * axis.y + p.y * axis.x);
             p = (origin + p) * (depth / FocalLength);
             vertices.Add(new Vector3(p.x, -p.y, depth));
             colors.Add(color);
@@ -120,7 +101,7 @@ namespace SpaceAI2.Demo
         public void Line(Vector2 a, Vector2 b, float width, Color32 color)
         {
             Vector2 v = (b - a).normalized;
-            Vector2 side = new Vector2(-v.y, v.x) * (.75f * width);
+            Vector2 side = new Vector2(-v.y, v.x) * (1.25f * width);
             Quad();
             Point(a - side, color, EdgeA);
             Point(b - side, color, EdgeA);
@@ -147,42 +128,56 @@ namespace SpaceAI2.Demo
             }
         }
 
-        public void Disc(float radius, Color32 color)
+        // Negative UV ranges select procedural graphics in the shared instrument material.
+        public void Scope(float radius, Color32 color)
         {
-            const int count = 48;
-            int center = vertices.Count;
-            Point(Vector2.zero, color, Fill);
-            for (int i = 0; i <= count; i++)
-            {
-                Point(Polar(i * (360f / count)) * radius, color, Fill);
-                if (i == 0) continue;
-                indices.Add(center);
-                indices.Add(center + i);
-                indices.Add(center + i + 1);
-            }
+            Quad();
+            Point(new Vector2(-radius, -radius), color, new Vector2(-6, -1));
+            Point(new Vector2(radius, -radius), color, new Vector2(-5, -1));
+            Point(new Vector2(radius, radius), color, new Vector2(-5, 1));
+            Point(new Vector2(-radius, radius), color, new Vector2(-6, 1));
         }
 
-        // A fixed advance keeps numbers in place as their values change.
-        public void Label(float x, float y, string text, float size, Color32 color, float spacing = .86f)
+        public void Canopy(Color32 color)
         {
-            float scale = size / Mathf.Max(1, glyph['H'].maxY);
-            x -= (text.Length - 1) * size * spacing * .5f;
+            Quad();
+            Point(new Vector2(-1260, -520), color, new Vector2(-8, -1));
+            Point(new Vector2(1260, -520), color, new Vector2(-7, -1));
+            Point(new Vector2(1260, 520), color, new Vector2(-7, 1));
+            Point(new Vector2(-1260, 520), color, new Vector2(-8, 1));
+        }
+
+        public void Triangle(Vector2 a, Vector2 b, Vector2 c, Color32 color)
+        {
+            int start = vertices.Count;
+            Point(a, color, Fill);
+            Point(b, color, Fill);
+            Point(c, color, Fill);
+            indices.Add(start);
+            indices.Add(start + 1);
+            indices.Add(start + 2);
+        }
+
+        // Each cell is 64 texels square with a 40 texel cap height and a signed distance field.
+        public void Label(float x, float y, string text, float size, Color32 color, float spacing = .94f)
+        {
+            float advance = size * spacing;
+            float half = size * .8f;
+            x -= (text.Length - 1) * advance * .5f;
             foreach (char c in text)
             {
-                var g = glyph[c];
-                if (c != ' ')
+                int index = Glyphs.IndexOf(c);
+                if (index >= 0 && c != ' ')
                 {
-                    float left = x - g.glyphWidth * scale * .5f;
-                    float right = left + g.glyphWidth * scale;
-                    float top = y + size * .5f - g.maxY * scale;
-                    float bottom = top + g.glyphHeight * scale;
+                    float u = (index % 8) * Cell;
+                    float v = 1 - (index / 8) * Cell;
                     Quad();
-                    Point(new Vector2(left, top), color, g.uvTopLeft);
-                    Point(new Vector2(right, top), color, g.uvTopRight);
-                    Point(new Vector2(right, bottom), color, g.uvBottomRight);
-                    Point(new Vector2(left, bottom), color, g.uvBottomLeft);
+                    Point(new Vector2(x - half, y - half), color, new Vector2(u, v));
+                    Point(new Vector2(x + half, y - half), color, new Vector2(u + Cell, v));
+                    Point(new Vector2(x + half, y + half), color, new Vector2(u + Cell, v - Cell));
+                    Point(new Vector2(x - half, y + half), color, new Vector2(u, v - Cell));
                 }
-                x += size * spacing;
+                x += advance;
             }
         }
     }

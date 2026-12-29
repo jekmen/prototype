@@ -216,3 +216,4 @@ MonoBehaviour:
   frame: {fileID: 6280292041948439323}
   glass: {fileID: 6122411383151562802}
   radarRange: 2500
+  instrumentSway: 0.75

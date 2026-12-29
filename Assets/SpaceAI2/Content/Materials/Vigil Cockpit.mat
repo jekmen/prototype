@@ -27,6 +27,14 @@ Material:
         m_Texture: {fileID: 2800000, guid: 6c14ca21de904e64e8022d806e2b7849, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _CabinMask:
+        m_Texture: {fileID: 2800000, guid: fc7a7f83c8704a1c8ab9e66510f11a09, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Nebula:
+        m_Texture: {fileID: 2800000, guid: db9cda0ec8355e346b99305fb1a0335d, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _Fire: 0

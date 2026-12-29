@@ -282,15 +282,26 @@ C toggles cockpit and chase views. The chase view shows the demo diagnostics.
 
 `FighterCockpit` links the **Eye** on the banking model to a separate **Interior** prefab. `ChaseCamera`
 creates the interior only for the current seat. The default 70° vertical field of view frames the console.
-Both interiors use a combined canopy and console mesh with a 2K texture. The second UV channel selects
-the finish of the trim. Keep that channel intact on reimport.
+Each cockpit combines its canopy and console into one mesh. Keep UV0 for the console texture and UV1.x
+for the surface finish. Each **Cabin Mask** stores occlusion, sky lighting and edge detail in RGB, baked
+from the eye point. Moving a panel in the mesh changes where it samples the mask. The cockpit material
+uses the skybox's nebula panorama for reflections.
 
-`CockpitDisplays` draws the flight instruments as one dynamic mesh. The left display tracks shield and hull
-percentages. The centre shows top-down radar with forward up, friendly contacts as squares, enemies as chevrons
-and the selected target circled. The right display shows missile inventory and distance to the selected target
-or nearest hostile. Umbra puts lock progress above the radar. Vigil repeats the throttle mode on the hood.
-The projected sight follows the gun direction as the model banks. The HUD also shows heading, attitude,
-speed and a pulse for each shot. Physical switches on the side consoles are decorative.
+`CockpitDisplays` draws the instruments as one dynamic mesh. **Instrument Type** is an 8 × 8 grid of
+signed distance glyphs in the order defined by `InstrumentGraphics.Glyphs`. Import it as linear data
+with bilinear filtering and mipmaps off.
+
+- The left display tracks shields and hull integrity. Hits briefly light the cockpit and the affected gauge.
+- The radar points forward. Squares mark friendly contacts, chevrons mark enemies and a circle marks the
+  selected contact. A square-root scale separates nearby ships. Rings show 25%, 50% and 100% of
+  **Radar Range**. Contacts just outside the range stay at the rim.
+- The right display shows missile inventory and distance in metres to the target or nearest hostile.
+  Umbra shows lock progress above the radar. Vigil shows pilot mode and throttle mode on the hood.
+- The side displays repeat commanded speed and missile readiness. The switches are decorative.
+
+The HUD shows actual speed, heading, attitude and a pulse for each shot. The sight follows the gun axis
+as the model banks. Set **Instrument Sway** on the cockpit prefab to zero to disable the small acceleration
+response of the frame and physical displays. This setting leaves the camera and gunsight unchanged.
 
 ### Corvettes
 
