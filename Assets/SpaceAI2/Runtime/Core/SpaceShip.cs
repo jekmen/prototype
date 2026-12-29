@@ -46,7 +46,7 @@ namespace SpaceAI2
         [SerializeField] private MissileProfile missile;
         [Tooltip("Adds hull and shield from the profile; the ship is disabled when the hull runs out.")]
         [SerializeField] private bool destructible = true;
-        [Tooltip("Adds engine exhaust, hit and death effects at runtime when the scene has CombatEffects.")]
+        [Tooltip("Enables engine exhaust, hit and death effects when the scene has CombatEffects.")]
         [SerializeField] private bool visualEffects = true;
 
         [SerializeField] private UnityEvent<SpaceShip> onDestroyed = new UnityEvent<SpaceShip>();
@@ -110,6 +110,8 @@ namespace SpaceAI2
             get => destructible;
             set => destructible = value;
         }
+
+        public bool VisualEffects => visualEffects;
 
         public Faction Faction
         {

@@ -177,7 +177,13 @@ namespace SpaceAI2
         }
 
         /// <summary>True when small effects at the point are close enough to the camera to be worth playing.</summary>
-        public bool IsNear(Vector3 point) => view == null || (view.position - point).sqrMagnitude <= cullDistance * cullDistance;
+        public bool IsNear(Vector3 point) => IsNear(point, out _);
+
+        internal bool IsNear(Vector3 point, out float distanceSquared)
+        {
+            distanceSquared = view == null ? 0f : (view.position - point).sqrMagnitude;
+            return distanceSquared <= cullDistance * cullDistance;
+        }
 
         public void Hit(Vector3 point, Vector3 normal, bool shield) =>
             Play(shield ? shieldHit : hullHit, point, Rotation(normal), 1f, cullDistance);

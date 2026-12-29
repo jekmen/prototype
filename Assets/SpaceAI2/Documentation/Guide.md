@@ -172,8 +172,8 @@ Dogfight camera shows the split.
 
 ## Combat effects
 
-Effects are plain Particle System prefabs on Unity's built-in **Particles/Standard Unlit** shader, plus one
-custom shader for the shield bubble (`Shield.shader`); there are no post effects. They live in `Content/Effects`:
+Effects live in `Content/Effects`. Particle System prefabs use Unity's built-in **Particles/Standard Unlit**
+shader. The shield and fighter exhausts also use `Shield.shader` and `ExhaustPlume.shader` for refraction.
 
 | Prefab | Played for |
 |---|---|
@@ -181,7 +181,8 @@ custom shader for the shield bubble (`Shield.shader`); there are no post effects
 | `HitHull`, `HitShield` | Damage to a ship, split by `ShipHealth.LastShieldDamage` |
 | `HitSurface` | Shots hitting rocks and other colliders |
 | `ExplosionShip`, `ExplosionMissile` | Ship deaths, missile and flak detonations; a small pop for missiles shot down, out of fuel or hitting before arming |
-| `EngineExhaust` | One per nozzle, looping |
+| `EngineExhaust` | Default looping exhaust for each nozzle |
+| `Vigil Exhaust`, `Umbra Exhaust` | Blue circular jets on patrol fighters and orange slot jets on pirate fighters |
 | `MissileFlame` | Each missile and torpedo while its motor burns, scaled by the profile's **Width** and tinted with **Flame Color** |
 
 `CombatEffects` (one per scene) holds the prefab references, listens to `ProjectileSystem` and `MissileSystem`,
@@ -192,11 +193,23 @@ With a `MissileFlame` prefab set, `CombatEffects` turns off `MissileSystem.DrawF
 blast spheres. Missile smoke stays a `TrailRenderer`; the `SpaceAI Systems` prefab sets its **Trail Material** to
 `MissileTrail.mat`, a soft-edged particle material.
 
-Ships get `ShipEffects` at start when the scene has `CombatEffects` and the **Visual Effects** checkbox on
-`SpaceShip` is on. It puts an exhaust at each nozzle under `ShipBank.Visual`, scales it with throttle, boost
+The ship prefabs store nozzle positions and shield dimensions on `ShipEffects`. For ships without this component,
+`SpaceShip` adds it at startup when the scene has `CombatEffects` and **Visual Effects** is enabled.
+Turn off **Visual Effects** before play to disable the effects on either kind of ship.
+`ShipEffects` puts an exhaust at each nozzle under `ShipBank.Visual`, scales it with throttle, boost
 and engine power, and plays hits and the death explosion. A destroyed subsystem explodes and its model stays charred until `Subsystem.Restore()`. A shield hit also draws the shield: an ellipsoid of
 **Shield Size** around the model where a patch of refracted, team-coloured energy ripples out from each of the last
-four hits and fades in about a second. It uses `CombatEffects`' **Shield Material** (`Shield.mat`). Add it by hand to set nozzle positions for another model, and raise **Exhaust Scale** for a large ship.
+four hits and fades in about a second. It uses the **Shield Material** on `CombatEffects` (`Shield.mat`).
+Use **Exhaust Prefab** to select a particle system per hull. The `Vigil Exhaust` and `Umbra Exhaust` variants in
+`Content/Effects` set the emission shape, colors and size over lifetime. Leave the field empty to use the scene's
+`EngineExhaust`. Increase **Exhaust Scale** for large nozzles.
+
+The fighter exhausts combine local particles with a volumetric jet. The `Plasma` child points along local +Z.
+Its scale sets the width, height and full-throttle length. Place the front face inside the nozzle.
+`ShipEffects` smooths thrust changes and keeps this face fixed through boost and shutdown. Edit the
+`Vigil Plasma` or `Umbra Plasma` material to tune the hot core, outer plasma, intensity, shock cells and heat
+refraction in pixels. The jets share a single background capture per camera in the Built-in pipeline.
+The volume fades out at **Detail Distance** (150 m by default). Particles continue to **Cull Distance**.
 
 Edit the prefabs directly to change the look. **Tools > SpaceAI2 > Build Effect Prefabs** regenerates the muzzle
 flash, hits, exhaust, missile flame, trail material and the shield material if missing (overwriting edits to them); the explosion prefabs are hand-tuned and are never rebuilt.
@@ -207,8 +220,9 @@ flash, hits, exhaust, missile flame, trail material and the shield material if m
 | Prefab | Contents |
 |---|---|
 | `SpaceAI Systems` | `SpaceAIWorld`, `ProjectileSystem`, `MissileSystem`, `CombatEffects`, one per scene |
-| `Fighter`, `Fighter Red` | AI fighter with a cannon, veteran pilot; the red variant is team 1 with the red livery |
-| `Player Fighter` | Fighter flown with `PlayerPilot`, cannon and heat seekers; the model has a cockpit interior and a `Cockpit Eye` point for the camera |
+| `Fighter` | Patrol Vigil with twin side guns and a veteran AI pilot |
+| `Fighter Red` | Pirate Umbra with forward gun rails. This variant replaces all three hull meshes, the material, muzzle positions, exhaust settings and shield size |
+| `Player Fighter` | Patrol Vigil with `PlayerPilot`, a cannon, heat seekers, cockpit instruments and a `Cockpit Eye` camera point |
 | `Cruiser` | 52 m cruiser with point defense, two flak and a twin main gun turrets, and three engines, each a subsystem |
 | `Transport` | 137 m freighter of the traders faction with four point defense turrets and an engine subsystem, `Passive` |
 
@@ -227,6 +241,27 @@ from its **Cockpit** transform with C. In the cockpit, `CockpitDisplays` drives 
 and hull bars, an attitude horizon, missile and lock state, and a top-down radar with the distance to the target.
 The interior is one merged mesh (`Content/Models/Cockpit_Interior_Merged.asset`); only the moving screen parts are
 separate objects.
+
+### Fighter hulls
+
+Choose the prefab to select the hull. Changing the faction or team changes combat relationships and leaves
+the hull in place. Each `Model` has an `LODGroup` with three mesh renderers. Only the hull switches.
+The cockpit, muzzle transforms and exhausts stay attached to the banking model.
+
+| Hull | LOD0 | LOD1 | LOD2 |
+|---|---:|---:|---:|
+| Vigil | 22,308 | 5,700 | 1,480 |
+| Umbra | 16,180 | 5,698 | 1,480 |
+
+Counts are triangles per hull. Unity switches at 18% and 6.4% relative screen height before applying
+the quality setting's LOD bias. Set **Maximum LOD Level** to 0 in the active quality preset to use all three
+levels in the editor. If a preset skips every level, `ShipBank` adds references to the closest mesh in the
+skipped slots at startup so Unity can still switch between the three meshes. If the group would exceed
+Unity's eight slots, it shows the coarsest mesh. The last level stays visible out to the camera's far clip plane.
+All levels share one instanced material per hull. `SpaceAI2/Fighter Hull` uses the Built-in Standard lighting model
+with a 4K sRGB base color, a tangent-space normal map and a linear mask. Mask channels store metallic in red,
+ambient occlusion in green, emission in blue and smoothness in alpha. **Running lights** sets the emission color.
+**Space fill** controls the cool light on the shadowed side of the hull.
 
 The asteroids use six low-poly rock meshes and three materials from `Content/Asteroids`. The sky is `Content/Skybox/SpaceSky.mat`: a
 nebula panorama with stars drawn by its shader (`SpaceAI2/Skybox/Space`), so they stay one pixel sharp at any

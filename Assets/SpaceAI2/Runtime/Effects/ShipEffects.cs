@@ -4,21 +4,23 @@ using UnityEngine.Rendering;
 namespace SpaceAI2
 {
     /// <summary>
-    /// Engine exhaust on the ship's nozzles, scaled by throttle, the shield bubble that ripples out from shield
-    /// hits, and the ship's hit and death effects from <see cref="CombatEffects"/>; a destroyed subsystem explodes and stays charred until restored. Added by <see cref="SpaceShip"/> when the scene has CombatEffects.
+    /// Drives the exhaust, shield ripples and the ship's hit and death effects. A destroyed subsystem
+    /// explodes and stays charred until restored. <see cref="SpaceShip"/> adds this if missing.
     /// </summary>
     [DisallowMultipleComponent, RequireComponent(typeof(SpaceShip))]
     public class ShipEffects : MonoBehaviour
     {
-        [Tooltip("Nozzle positions in the model's local space. The defaults fit SM_Ship_Fighter_05.")]
-        [SerializeField] private Vector3[] nozzles = { new Vector3(-0.583f, 0.357f, -6.595f), new Vector3(0.583f, 0.357f, -6.595f) };
+        [Tooltip("Nozzle positions in the model's local space. The defaults fit Vigil.")]
+        [SerializeField] private Vector3[] nozzles = { new Vector3(-3.74f, -0.273f, -7.045f), new Vector3(3.74f, -0.273f, -7.045f) };
+        [Tooltip("Particle prefab for this hull. Empty uses the scene's Engine Exhaust.")]
+        [SerializeField] private ParticleSystem exhaustPrefab;
         [Tooltip("Size of the exhaust; the effect is made for a fighter's nozzles.")]
         [SerializeField, Min(0.1f)] private float exhaustScale = 1f;
         [Tooltip("Exhaust length at idle, as a share of full throttle.")]
         [SerializeField, Range(0f, 1f)] private float idle = 0.35f;
         [SerializeField, Min(1f)] private float boost = 1.6f;
-        [Tooltip("Size of the shield ellipsoid in the model's local space. The default fits SM_Ship_Fighter_05.")]
-        [SerializeField] private Vector3 shieldSize = new Vector3(19f, 5f, 16.5f);
+        [Tooltip("Size of the shield ellipsoid in the model's local space. The default fits Vigil.")]
+        [SerializeField] private Vector3 shieldSize = new Vector3(19f, 6f, 20f);
 
         private const float ShieldFade = 1.25f;
         private static readonly int HitsId = Shader.PropertyToID("_Hits");
@@ -31,8 +33,9 @@ namespace SpaceAI2
         private ShipHealth health;
         private CombatEffects effects;
         private ParticleSystem[] exhausts;
+        private ExhaustPlume[] plumes;
         private bool exhaustOn = true;
-        private float baseLifetime, baseRate;
+        private float baseLifetime, thrust;
         private Transform model;
         // xyz: hit direction on the unit shield, w: hit time. The shader animates the last four.
         private readonly Vector4[] shieldHits = new Vector4[4];
@@ -55,6 +58,11 @@ namespace SpaceAI2
         private void Awake()
         {
             ship = GetComponent<SpaceShip>();
+            if (!ship.VisualEffects)
+            {
+                enabled = false;
+                return;
+            }
             health = ship.Health;
         }
 
@@ -68,18 +76,20 @@ namespace SpaceAI2
             if (!CombatEffects.TryGet(out effects)) return;
             var bank = GetComponent<ShipBank>();
             model = bank != null && bank.Visual != null ? bank.Visual : transform;
-            if (effects.EngineExhaust == null) return;
-            ParticleSystem prefab = effects.EngineExhaust;
+            ParticleSystem prefab = exhaustPrefab != null ? exhaustPrefab : effects.EngineExhaust;
+            if (prefab == null) return;
             exhausts = new ParticleSystem[nozzles.Length];
+            plumes = new ExhaustPlume[nozzles.Length];
             for (int i = 0; i < nozzles.Length; i++)
             {
                 // The prefab emits along its +Z, so it faces backwards out of the nozzle.
                 exhausts[i] = Instantiate(prefab, model.TransformPoint(nozzles[i]), model.rotation * Quaternion.Euler(0f, 180f, 0f), model);
                 exhausts[i].name = prefab.name;
+                plumes[i] = exhausts[i].GetComponentInChildren<ExhaustPlume>();
                 if (!Mathf.Approximately(exhaustScale, 1f)) ScaleExhaust(exhausts[i]);
             }
             baseLifetime = prefab.main.startLifetimeMultiplier;
-            baseRate = prefab.emission.rateOverTimeMultiplier;
+            thrust = idle;
             // Test scenes give ships a debug trail from the hull centre; the exhaust replaces it.
             if (TryGetComponent(out TrailRenderer trail)) trail.enabled = false;
         }
@@ -115,22 +125,21 @@ namespace SpaceAI2
             DrawShield();
             if (exhausts == null) return;
             // Far ships stop simulating their exhaust: in big battles it is most of the particles on screen.
-            bool on = effects.IsNear(ship.Position);
+            ShipInput input = ship.Motor.Input;
+            float target = input.Boost ? boost : Mathf.Lerp(idle, 1f, (input.Throttle + 1f) * 0.5f);
+            thrust = Mathf.Lerp(thrust, target * ship.Motor.Power, 1f - Mathf.Exp(-Time.deltaTime * 12f));
+            bool on = effects.IsNear(ship.Position, out float distanceSquared) && thrust > 0.01f;
             if (on != exhaustOn)
             {
                 exhaustOn = on;
                 foreach (ParticleSystem exhaust in exhausts) exhaust.gameObject.SetActive(on);
             }
             if (!on) return;
-            ShipInput input = ship.Motor.Input;
-            float thrust = input.Boost ? boost : Mathf.Lerp(idle, 1f, (input.Throttle + 1f) * 0.5f);
-            thrust *= ship.Motor.Power;
-            foreach (ParticleSystem exhaust in exhausts)
+            for (int i = 0; i < exhausts.Length; i++)
             {
-                ParticleSystem.MainModule main = exhaust.main;
+                ParticleSystem.MainModule main = exhausts[i].main;
                 main.startLifetimeMultiplier = baseLifetime * thrust;
-                ParticleSystem.EmissionModule emission = exhaust.emission;
-                emission.rateOverTimeMultiplier = thrust > 0.01f ? baseRate : 0f;
+                if (plumes[i] != null) plumes[i].SetThrust(thrust, distanceSquared);
             }
         }
 

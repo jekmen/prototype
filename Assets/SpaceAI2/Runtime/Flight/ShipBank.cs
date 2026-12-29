@@ -23,7 +23,25 @@ namespace SpaceAI2
 
         private void Start()
         {
-            if (visual != null) baseRotation = visual.localRotation;
+            if (visual == null) return;
+            baseRotation = visual.localRotation;
+
+            // Some quality presets skip every level of a short group. Keep the hull visible
+            // without changing the project's quality settings or duplicating any meshes.
+            int skip = QualitySettings.maximumLODLevel;
+            if (skip == 0 || !visual.TryGetComponent(out LODGroup group) ||
+                group.lodCount == 0 || skip < group.lodCount) return;
+            var levels = group.GetLODs();
+            if (skip + levels.Length > 8 || levels[0].screenRelativeTransitionHeight >= 1f)
+            {
+                group.ForceLOD(levels.Length - 1);
+                return;
+            }
+            var adjusted = new LOD[skip + levels.Length];
+            for (int i = 0; i < skip; i++)
+                adjusted[i] = new LOD(Mathf.Lerp(1f, levels[0].screenRelativeTransitionHeight, i / (float)skip), levels[0].renderers);
+            levels.CopyTo(adjusted, skip);
+            group.SetLODs(adjusted);
         }
 
         private void LateUpdate()

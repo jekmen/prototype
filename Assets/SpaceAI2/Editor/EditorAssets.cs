@@ -12,7 +12,7 @@ namespace SpaceAI2.Editor
         private const string ModelMaterialPath = Root + "/Content/Materials/SciFiSpace.mat";
         private const string EnemyMaterialPath = Root + "/Content/Materials/SciFiSpace_Red.mat";
 
-        /// <summary>Gives the fighter model the red livery on any team but the first.</summary>
+        /// <summary>Swaps team colors on models that use the shared SciFiSpace atlas.</summary>
         public static void PaintTeam(SpaceShip ship)
         {
             var standard = AssetDatabase.LoadAssetAtPath<Material>(ModelMaterialPath);
