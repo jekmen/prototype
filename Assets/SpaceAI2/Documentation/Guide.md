@@ -325,10 +325,14 @@ Choose the prefab to select the hull. Changing the faction or team changes comba
 the hull in place. Each `Model` has an `LODGroup` with three mesh renderers. Only the hull switches.
 The cockpit, muzzle transforms and exhausts stay attached to the banking model.
 
+The guns are part of each hull mesh. On Vigil, the upper and lower barrel centers sit 0.156 units above
+and below each muzzle transform. On Umbra, each transform sits at the center of the rectangular rail gun
+opening. Keep these positions aligned across all three levels when editing the hulls.
+
 | Hull | LOD0 | LOD1 | LOD2 |
 |---|---:|---:|---:|
-| Vigil | 22,308 | 5,700 | 1,480 |
-| Umbra | 16,180 | 5,698 | 1,480 |
+| Vigil | 30,448 | 6,936 | 1,576 |
+| Umbra | 21,852 | 6,434 | 1,644 |
 
 Counts are triangles per hull. Unity switches at 18% and 6.4% relative screen height before applying
 the quality setting's LOD bias. Set **Maximum LOD Level** to 0 in the active quality preset to use all three
