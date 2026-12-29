@@ -18,10 +18,8 @@ namespace SpaceAI2.Demo
         private static readonly Vector2 Fill = new Vector2(-1, 0);
         private static readonly Vector2 EdgeA = new Vector2(-2, -2.5f);
         private static readonly Vector2 EdgeB = new Vector2(-2, 2.5f);
-        private float depth;
-        private Vector2 origin;
-        private Vector2 axis;
-        public Vector2 Offset { get; set; }
+        private Vector3 origin, right, down;
+        public Vector3 SightOrigin { get; set; }
 
         public InstrumentGraphics(MeshFilter filter)
         {
@@ -34,6 +32,7 @@ namespace SpaceAI2.Demo
 
         public void Begin()
         {
+            SightOrigin = Vector3.zero;
             vertices.Clear();
             uv.Clear();
             colors.Clear();
@@ -51,16 +50,38 @@ namespace SpaceAI2.Demo
 
         public void Panel(float x, float y, float distance, float radians = 0)
         {
-            origin = new Vector2(x, y) + new Vector2(Offset.x, -Offset.y) * (FocalLength / distance);
-            axis = radians == 0 ? Vector2.right : new Vector2(Mathf.Cos(radians), Mathf.Sin(radians));
-            depth = distance;
+            float unit = distance / FocalLength;
+            origin = SightOrigin + new Vector3(x * unit, -y * unit, distance);
+            right = new Vector3(Mathf.Cos(radians), -Mathf.Sin(radians), 0) * unit;
+            down = new Vector3(right.y, -right.x, 0);
+        }
+
+        // Match the glass mounts in both airframes. Rotate each panel once, including its type and gauges.
+        public void Console(float x, float y, float distance)
+        {
+            Panel(x, y, distance);
+            Mount(new Vector3(0, -.317f, .64f), Quaternion.AngleAxis(.345f * Mathf.Rad2Deg, Vector3.right));
+        }
+
+        public void SwitchBank(float x, float y, float distance, float radians)
+        {
+            Panel(x, y, distance, radians);
+            float side = Mathf.Sign(x);
+            Mount(new Vector3(side * .421f, -.21f, .39f),
+                Quaternion.AngleAxis(.175f * Mathf.Rad2Deg, Vector3.right) *
+                Quaternion.AngleAxis(side * .435f * Mathf.Rad2Deg, Vector3.up));
+        }
+
+        private void Mount(Vector3 pivot, Quaternion rotation)
+        {
+            origin = pivot + rotation * (origin - pivot);
+            right = rotation * right;
+            down = rotation * down;
         }
 
         private void Point(Vector2 p, Color32 color, Vector2 texcoord)
         {
-            p = new Vector2(p.x * axis.x - p.y * axis.y, p.x * axis.y + p.y * axis.x);
-            p = (origin + p) * (depth / FocalLength);
-            vertices.Add(new Vector3(p.x, -p.y, depth));
+            vertices.Add(origin + right * p.x + down * p.y);
             colors.Add(color);
             uv.Add(texcoord);
         }

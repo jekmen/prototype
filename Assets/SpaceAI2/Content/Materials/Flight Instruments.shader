@@ -13,7 +13,7 @@ Shader "SpaceAI2/Flight Instruments"
             #pragma vertex vert
             #pragma fragment frag
             #pragma target 3.0
-            #include "UnityCG.cginc"
+            #include "CockpitView.cginc"
 
             sampler2D _MainTex;
             struct Varyings
@@ -26,22 +26,20 @@ Shader "SpaceAI2/Flight Instruments"
             Varyings vert(appdata_full v)
             {
                 Varyings o;
-                // The cockpit mesh and the instrument plane share the same eye origin.
-                o.pos = mul(UNITY_MATRIX_P, float4(v.vertex.xy, -v.vertex.z, 1));
+                o.pos = CockpitClipPos(v.vertex);
                 o.uv = v.texcoord.xy;
                 o.color = v.color;
                 #ifndef UNITY_COLORSPACE_GAMMA
                 o.color.rgb = GammaToLinearSpace(o.color.rgb);
                 #endif
-                float3 offset = ObjSpaceViewDir(float4(0,0,0,1));
-                o.color.a *= dot(offset,offset) < .0001;
+                o.color.a *= FromPilotSeat();
                 return o;
             }
 
             half4 frag(Varyings i) : SV_Target
             {
                 half4 c = i.color;
-                // The cockpit is projected at a fixed eye point. Keep the centre optically clear.
+                // Keep the centre of the canopy optically clear.
                 if (i.uv.x < -6.5)
                 {
                     float2 p = float2((i.uv.x + 7.5) * 2.8, i.uv.y);

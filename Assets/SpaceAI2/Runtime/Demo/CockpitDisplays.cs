@@ -13,7 +13,7 @@ namespace SpaceAI2.Demo
         [SerializeField] private MeshRenderer frame;
         [SerializeField] private MeshRenderer glass;
         [SerializeField, Min(1)] private float radarRange = 2500f;
-        [Tooltip("Inertial movement of the cockpit around the fixed gunsight. Set to zero for a rigid view.")]
+        [Tooltip("How far the pilot leans under acceleration. Set to zero for a fixed eye point.")]
         [SerializeField, Range(0, 1)] private float instrumentSway = .75f;
 
         private SpaceShip ship;
@@ -23,8 +23,8 @@ namespace SpaceAI2.Demo
         private InstrumentGraphics g;
         private readonly List<SpaceShip> nearby = new List<SpaceShip>(24);
         private MaterialPropertyBlock block;
+        private static readonly int EyeId = Shader.PropertyToID("_PilotEye");
         private static readonly int FireId = Shader.PropertyToID("_Fire");
-        private static readonly int OffsetId = Shader.PropertyToID("_SeatOffset");
         private static readonly int ImpactId = Shader.PropertyToID("_Impact");
         private static readonly Color32 White = new Color32(222, 250, 255, 255);
         private static readonly Color32 Alert = new Color32(255, 83, 59, 255);
@@ -33,9 +33,11 @@ namespace SpaceAI2.Demo
         private Color32 ink, dim, sight;
         private float fire, nextText, impact;
         private float lastShield, lastHull;
-        private Vector2 seatOffset;
+        private Vector3 headOffset;
+        private Vector3 headVelocity;
+        private static readonly Vector3 RestEye = new Vector3(0, 0, -.05f);
         private string speed, range, ammo, hullText, shieldText, bearing, scale, requestedSpeed;
-        private int displayedAmmo;
+        private int displayedAmmo, displayedCommand;
         private const int NoLauncher = int.MinValue;
         private static readonly string[] Compass = { "N", "E", "S", "W" };
 
@@ -63,7 +65,7 @@ namespace SpaceAI2.Demo
             nextText = 0f;
             fire = impact = 0f;
             lastShield = lastHull = 0f;
-            seatOffset = Vector2.zero;
+            headVelocity = headOffset = Vector3.zero;
             if (gun != null) gun.Fired += Fired;
         }
 
@@ -103,6 +105,13 @@ namespace SpaceAI2.Demo
                 ammo = rounds == NoLauncher ? "--" : rounds < 0 ? "INF" : rounds.ToString("00");
             }
 
+            int command = ship.Motor.Profile != null ? Mathf.RoundToInt(ship.Motor.TargetSpeed) : -1;
+            if (requestedSpeed == null || command != displayedCommand)
+            {
+                displayedCommand = command;
+                requestedSpeed = command >= 0 ? command.ToString("000", CultureInfo.InvariantCulture) : "---";
+            }
+
             if (hit || Time.unscaledTime >= nextText)
             {
                 nextText = Time.unscaledTime + .08f;
@@ -111,37 +120,48 @@ namespace SpaceAI2.Demo
                 shieldText = Mathf.RoundToInt(shield * 100f).ToString();
                 hullText = Mathf.RoundToInt(hull * 100f).ToString();
                 range = ContactRange(target);
-                requestedSpeed = ship.Motor.Profile != null ? Mathf.RoundToInt(ship.Motor.TargetSpeed).ToString("000") : "---";
                 if (pilot == null) ship.TryGetComponent(out pilot);
             }
 
             g.Begin();
             DrawReflections();
-            // The physical displays move with the canopy. Leave the projected sight on the gun axis.
-            MoveInstruments();
             DrawScope(target, locked);
             DrawStatus(shield, hull);
             DrawWeapons(target, locked);
             DrawAuxiliary(locked);
-            g.Offset = Vector2.zero;
+            // Only the collimated HUD follows the eye. The displays stay bolted to the ship.
+            Vector3 eye = RestEye + headOffset;
+            g.SightOrigin = eye;
             DrawSight(heading, locked);
             g.Submit();
+            block.SetVector(EyeId, new Vector4(eye.x, eye.y, eye.z, 1f));
             block.SetFloat(FireId, fire * fire);
             block.SetFloat(ImpactId, impact * impact);
             frame.SetPropertyBlock(block);
+            glass.SetPropertyBlock(block);
             impact = Mathf.Max(0, impact - Time.deltaTime * 4f);
             fire = Mathf.Max(0, fire - Time.deltaTime * 12f);
         }
 
-        private void MoveInstruments()
+        // Called by ChaseCamera after the airframe has banked. All displacements are local to the seat.
+        internal Vector3 UpdateHead(float dt)
         {
-            Vector3 acceleration = transform.InverseTransformDirection(ship.Motor.Acceleration);
-            Vector2 demand = new Vector2(acceleration.x, acceleration.y - .38f * acceleration.z);
-            demand = Vector2.ClampMagnitude(demand * .00012f, .006f);
-            float blend = 1 - Mathf.Exp(-Time.deltaTime * 10);
-            seatOffset = instrumentSway > 0 ? Vector2.Lerp(seatOffset, demand * instrumentSway, blend) : Vector2.zero;
-            g.Offset = seatOffset;
-            block.SetVector(OffsetId, new Vector4(seatOffset.x, seatOffset.y, 0, 0));
+            if (ship == null || instrumentSway <= 0f)
+            {
+                headVelocity = headOffset = Vector3.zero;
+                return RestEye;
+            }
+
+            if (dt <= 0f) return RestEye + headOffset;
+            Vector3 a = transform.InverseTransformDirection(ship.Motor.Acceleration);
+            Vector3 turn = ship.Motor.Profile != null ? ship.Motor.NormalizedTurn : Vector3.zero;
+            Vector3 lean = new Vector3(
+                Mathf.Clamp(-a.x * .00068f - turn.z * .021f, -.052f, .052f),
+                Mathf.Clamp(-a.y * .00035f, -.023f, .023f),
+                Mathf.Clamp(-a.z * .00072f, -.034f, .023f));
+            headOffset = Vector3.SmoothDamp(headOffset, lean * instrumentSway, ref headVelocity,
+                .16f, Mathf.Infinity, dt);
+            return RestEye + headOffset;
         }
 
         private string ContactRange(SpaceShip target)
@@ -158,7 +178,7 @@ namespace SpaceAI2.Demo
 
         private void DrawReflections()
         {
-            // The canopy film is behind the opaque hardware. The sight lies on the pilot's side.
+            // The canopy film sits behind the opaque hardware.
             g.Panel(0, 0, 1.18f);
             g.Canopy(Fade(ink, 114));
             for (int side = -1; side <= 1; side += 2)
@@ -177,7 +197,7 @@ namespace SpaceAI2.Demo
         private void DrawScope(SpaceShip target, bool locked)
         {
             const float radius = 72;
-            g.Panel(0, 320, pirate ? .627f : .637f);
+            g.Console(0, 320, pirate ? .631f : .641f);
             g.Glow(0, 0, 99, 99, 0, Fade(ink, 6));
             g.Scope(radius, ink);
             g.Arc(0, 0, radius * .5f, 0, 360, 1, Fade(dim, 131));
@@ -254,7 +274,7 @@ namespace SpaceAI2.Demo
         private void DrawStatus(float shield, float hull)
         {
             float width = pirate ? 75 : 89;
-            g.Panel(pirate ? -221 : -209, pirate ? 334 : 325, pirate ? .627f : .637f);
+            g.Console(pirate ? -221 : -209, pirate ? 334 : 325, pirate ? .632f : .641f);
             Heading("DEFENCE", width, pirate ? -51 : -65, impact > 0 ? Alert : ink);
             if (!pirate) g.Line(106, -76, 106, 71, 1, Fade(dim, 110));
             for (int i = 0; i < 2; i++)
@@ -298,7 +318,7 @@ namespace SpaceAI2.Demo
             string state = locked ? "LOCKED" : seeking ? "SEEK" : "SCAN";
             float progress = seeking ? launcher.LockProgress : 0;
             float w = pirate ? 74 : 89;
-            g.Panel(pirate ? 221 : 209, pirate ? 334 : 325, pirate ? .627f : .637f);
+            g.Console(pirate ? 221 : 209, pirate ? 334 : 325, pirate ? .632f : .641f);
             if (!pirate) g.Line(-106, -76, -106, 71, 1, Fade(dim, 110));
             Heading(seeking ? "TARGET" : "NEAREST", w, pirate ? -51 : -65, ink);
             g.Label(-w + (range.Length - 1) * 11.1f + 10, pirate ? -13 : -24, range, 22, White, 1.01f);
@@ -319,7 +339,7 @@ namespace SpaceAI2.Demo
                 g.Line(x - 3, y + 6, x + 3, y - 6, 4, color);
             }
 
-            g.Panel(0, pirate ? 184 : 182, .666f);
+            g.Panel(0, pirate ? 184 : 182, .671f);
             if (pirate)
             {
                 g.Label(-41, 0, state, 11, status, 1.04f);
@@ -345,21 +365,21 @@ namespace SpaceAI2.Demo
             bool manual = pilot != null && pilot.isActiveAndEnabled;
             if (!pirate)
             {
-                g.Panel(0, 134, .778f);
+                g.Panel(0, 134, .786f);
                 g.Label(0, 0, manual ? "MANUAL" : "AUTO", 10, manual ? White : sight, 1.18f);
             }
 
-            g.Panel(0, -436, .495f);
+            g.Panel(0, -476, .372f);
             g.Label(0, 0, pirate ? "UMBRA" : "VIGIL", 11, White, 1.46f);
 
-            g.Panel(-696, 343, .372f, .19f);
+            g.SwitchBank(-702, 351, .389f, .19f);
             g.Label(-46, -4, Mode(), 9.5f, ink, 1.06f);
             g.Label(25, -4, requestedSpeed, 14, White, 1.02f);
             g.Label(63, -3, "M/S", 8, ink, 1.05f);
             var profile = ship.Motor.Profile;
             Meter(-74, 10, 148, profile != null ? ship.Motor.TargetSpeed / Mathf.Max(1f, profile.BoostSpeed) : 0, ink);
 
-            g.Panel(696, 343, .372f, -.19f);
+            g.SwitchBank(702, 351, .389f, -.19f);
             g.Label(-41, -4, locked ? "LOCKED" : "MISSILE", 9, locked ? Alert : ink, 1.08f);
             g.Label(48, -4, ammo, 14, Gold);
             Meter(-74, 10, 148, launcher != null && launcher.IsReady ? 1 : 0, Gold);
@@ -403,7 +423,8 @@ namespace SpaceAI2.Demo
             g.Line(44, 0, radius + 6, 0, 1.5f, aim);
             g.Box(-1.5f, -1.5f, 3, 3, White);
 
-            g.Panel(0, 0, .38f);
+            // Let the coaming occlude attitude ticks as the airframe rolls.
+            g.Panel(0, 0, 1.14f);
             Color32 ticks = Fade(sight, 157);
             float bank = Mathf.Atan2(transform.right.y, transform.up.y) * Mathf.Rad2Deg;
             float pitch = Mathf.Asin(Mathf.Clamp(transform.forward.y, -1, 1)) * Mathf.Rad2Deg;
@@ -424,7 +445,7 @@ namespace SpaceAI2.Demo
             }
 
             // Heading tape and gun-light annunciators.
-            const float top = -302;
+            const float top = -274;
             g.Glow(0, top, 237, 56, 0, new Color32(2, 9, 17, 132));
             g.Glow(0, top, 110, 31, 0, Fade(ink, 5));
             int first = Mathf.RoundToInt(heading / 5f);

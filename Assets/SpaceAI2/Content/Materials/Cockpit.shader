@@ -4,7 +4,6 @@ Shader "SpaceAI2/Cockpit"
     {
         _MainTex ("Console", 2D) = "white" {}
         [NoScaleOffset] _Nebula ("Reflected sky", 2D) = "black" {}
-        [HideInInspector] _SeatOffset ("Seat offset", Vector) = (0,0,0,0)
         [NoScaleOffset] _CabinMask ("Seat lighting (occlusion, sky, edges)", 2D) = "white" {}
         _Coat ("Ceramic", Color) = (.67,.76,.83,1)
         _Stripe ("Insignia", Color) = (.045,.24,.46,1)
@@ -22,12 +21,13 @@ Shader "SpaceAI2/Cockpit"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #pragma target 3.0
-            #include "UnityCG.cginc"
+            #include "CockpitView.cginc"
             #include "Lighting.cginc"
+            #include "AutoLight.cginc"
 
             sampler2D _MainTex, _CabinMask, _Nebula;
-            float2 _SeatOffset;
             float3 _Coat, _Stripe, _Light;
             float _Fire, _Impact;
 
@@ -37,17 +37,18 @@ Shader "SpaceAI2/Cockpit"
                 float3 eye : TEXCOORD0;
                 float3 normal : TEXCOORD1;
                 float3 uv : TEXCOORD2;
+                float3 view : TEXCOORD3;
+                SHADOW_COORDS(4)
             };
 
             Varyings vert(appdata_full v)
             {
                 Varyings o;
-                // At the seat, avoid world-space rounding on sub-millimetre trim far from the origin.
-                float3 offset = ObjSpaceViewDir(float4(0,0,0,1));
-                o.pos = dot(offset,offset) < .0001 ?
-                    mul(UNITY_MATRIX_P, float4(v.vertex.xy + _SeatOffset, -v.vertex.z, 1)) : UnityObjectToClipPos(v.vertex);
+                o.pos = CockpitClipPos(v.vertex);
                 o.eye = v.vertex.xyz;
+                o.view = FromPilotSeat() ? _PilotEye.xyz - v.vertex.xyz : ObjSpaceViewDir(v.vertex);
                 o.normal = v.normal;
+                TRANSFER_SHADOW(o);
                 o.uv = float3(v.texcoord.xy, v.texcoord1.x);
                 return o;
             }
@@ -87,8 +88,9 @@ Shader "SpaceAI2/Cockpit"
                 half3 mask = tex2D(_CabinMask, px / float2(2560,1280) + .5).rgb;
                 half3 console = tex2D(_MainTex, i.uv.xy).rgb;
                 half3 n = normalize(i.normal);
-                half3 v = normalize(-i.eye - float3(_SeatOffset,0));
-                half3 sun = normalize(mul((float3x3)unity_WorldToObject, _WorldSpaceLightPos0.xyz));
+                half3 v = normalize(i.view);
+                half3 sun = mul((float3x3)unity_WorldToObject, _WorldSpaceLightPos0.xyz);
+                sun *= rsqrt(max(.0001,dot(sun,sun)));
                 float2 q = float2(abs(px.x),px.y);
 
                 half3 paint = half3(.023,.03,.042);
@@ -120,44 +122,51 @@ Shader "SpaceAI2/Cockpit"
                 half3 r = reflect(-v,n);
                 half3 f0 = lerp(half3(.036,.039,.043),paint,metal);
                 half3 fresnel = lerp(f0,1,pow(1-facing,5) * (1-rough));
-                half3 key = _LightColor0.rgb * saturate(sun.y * .72 + sun.z * .57 + .36);
+                half shadow = SHADOW_ATTENUATION(i);
+                half3 key = _LightColor0.rgb * shadow * smoothstep(-.35, .35, sun.y + sun.z * .45);
                 half nl = saturate(dot(n,sun));
                 half gloss = exp2((saturate(dot(r,sun))-1) * 17 / max(.025, rough * rough));
-                half3 ambient = half3(.064,.073,.098) + half3(.47,.52,.65) * mask.g;
-                half3 fromSky = ambient + key * nl * (.08 + mask.g * 1.26);
+                // Light scattered through the canopy colours the side facing the sun.
+                half through = saturate(.15 + sun.y + sun.z * .38);
+                half nearWindow = saturate(.38 + dot(i.eye.xy, sun.xy) * 1.6);
+                half skyFill = through * nearWindow * mask.g;
+                half3 ambient = half3(.028,.033,.055) + half3(.29,.38,.54) * mask.g;
+                ambient += _LightColor0.rgb * (.35 + .65 * shadow) * skyFill * 1.75;
+                half3 fromSky = ambient + key * nl * (.36 + mask.g * 3.25);
                 half3 lamp = _Light * .84 + half3(.047,.094,.14);
                 half3 flash = lerp(lamp,half3(.18,.65,1),_Impact) * (_Fire + _Impact * .68);
                 half kick = saturate(abs(n.x) + n.z * .15 + .18);
                 half3 lighting = fromSky + flash * kick * .86;
                 half3 fill = half3(.78,.86,1) * saturate(.18 + n.y * .92 + .28 * abs(n.x) - n.x * .22);
-                half3 c = paint * (lighting + fill * .65) * (1 - .38 * metal);
+                half3 c = paint * (lighting + fill * .3) * (1 - .38 * metal);
                 c += fill * metal * (.018 + .042 * mask.b) * (1 - rough);
-                half3 rimLight = half3(.43,.58,.79) * saturate(r.x * .49 + r.y * .72 + .27);
-                c += (environment(r,rough,lamp) * 1.3 + key * gloss * 3.2 + rimLight * .38) * fresnel;
+                half3 rimLight = half3(.35,.47,.71) * saturate(r.x * .49 + r.y * .72 + .27);
+                c += (environment(r,rough,lamp) * (.8 + skyFill * 3) + key * gloss * 3.2 + rimLight * .32) * fresnel;
                 half stripe = exp2(-abs(r.x + .37 * r.z - .28 * r.y) * 16);
                 c += stripe * half3(.48,.62,.86) * (metal * .071 + .017) * (1-rough);
                 float3 dir = UnityObjectToWorldDir(r);
                 float2 skyUV = float2(atan2(dir.x,dir.z) / (2 * UNITY_PI), asin(clamp(dir.y,-1,1)) / UNITY_PI) + .5;
                 half3 reflection = tex2D(_Nebula, skyUV).rgb;
-                c += min(reflection, .28) * (2.5 * fresnel + .25 * metal);
+                c += min(reflection, .3) * (3.4 * fresnel + .31 * metal);
                 c *= .06 + .94 * occlusion;
                 half spill = pool(q-float2(190,-320),float2(196,123)) * .38;
                 spill += pool(q-float2(694,-342),float2(114,70)) * .64;
                 spill += pool(q-float2(10,435),float2(153,39)) * .49;
                 spill += pool(q-float2(34,-180),float2(96,26)) * .71;
-                c += lamp * spill * (.004 + .018 * metal + .134 * (1-facing)) * (.06 + occlusion);
+                c += lamp * spill * (.005 + .019 * metal + .16 * (1-facing)) * (.06 + occlusion);
                 c += (flash * .17 + lamp * .013) * (1-facing) * occlusion;
-                c += flash * (.006 + .04 * mask.b) * smoothstep(328,770,q.x);
+                c += flash * (.008 + .04 * mask.b) * smoothstep(328,770,q.x);
 
                 if (id == 12)
                 {
                     half margin = pool(q-float2(0,-316),float2(112,91));
-                    half band = saturate(1 - abs(px.y - px.x * .49 + 180) * .007);
+                    half band = saturate(1 - abs(r.y - r.x * .49 - .23) * 4);
                     half top = smoothstep(-420,-184,px.y);
-                    c = half3(.001,.002,.004) + lamp * (.002 + .013 * margin);
+                    c = half3(.001,.002,.004) + lamp * (.002 + .011 * margin);
                     c += half3(.56,.78,1) * (.008 * band * band + top * top * .004);
                     c += flash * (.009 + .019 * band) + lamp * mask.b * .017;
-                    c += min(reflection, .08) * (.023 + .095 * band);
+                    c += min(reflection, .08) * (.03 + .15 * band);
+                    c += key * (min(gloss * 1.8, .14) + .015 * nl);
                     c *= .39 + .61 * occlusion;
                 }
                 if (id == 8) c = lamp * 1.7;
@@ -165,6 +174,32 @@ Shader "SpaceAI2/Cockpit"
                 if (id == 11) c = half3(.44,.77,1);
                 return half4(c,1);
             }
+            ENDCG
+        }
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_shadowcaster
+            #include "CockpitView.cginc"
+
+            struct Varyings { V2F_SHADOW_CASTER; };
+
+            Varyings vert(appdata_base v)
+            {
+                Varyings o;
+                TRANSFER_SHADOW_CASTER_NORMALOFFSET(o)
+                // Built-in forward shadows use this same pass to populate camera depth.
+                // Match the colour pass exactly, but leave light-space depth and bias intact.
+                if (FromPilotSeat() && UNITY_MATRIX_P._m33 == 0 && !any(unity_LightShadowBias.xyz))
+                    o.pos = CockpitClipPos(v.vertex);
+                return o;
+            }
+
+            half4 frag(Varyings i) : SV_Target { SHADOW_CASTER_FRAGMENT(i) }
             ENDCG
         }
     }

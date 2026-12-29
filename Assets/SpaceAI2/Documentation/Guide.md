@@ -285,11 +285,13 @@ creates the interior only for the current seat. The default 70° vertical field 
 Each cockpit combines its canopy and console into one mesh. Keep UV0 for the console texture and UV1.x
 for the surface finish. Each **Cabin Mask** stores occlusion, sky lighting and edge detail in RGB, baked
 from the eye point. Moving a panel in the mesh changes where it samples the mask. The cockpit material
-uses the skybox's nebula panorama for reflections.
+uses the skybox's nebula panorama for reflections. The frame casts and receives directional shadows
+when shadows are enabled. Keep the two renderer transforms aligned with the interior root.
 
 `CockpitDisplays` draws the instruments as one dynamic mesh. **Instrument Type** is an 8 × 8 grid of
 signed distance glyphs in the order defined by `InstrumentGraphics.Glyphs`. Import it as linear data
-with bilinear filtering and mipmaps off.
+with bilinear filtering and mipmaps off. The centre console and side screens sit on angled mounts.
+If you change their angles in the model, update `InstrumentGraphics.Console` and `SwitchBank` to match.
 
 - The left display tracks shields and hull integrity. Hits briefly light the cockpit and the affected gauge.
 - The radar points forward. Squares mark friendly contacts, chevrons mark enemies and a circle marks the
@@ -299,9 +301,11 @@ with bilinear filtering and mipmaps off.
   Umbra shows lock progress above the radar. Vigil shows pilot mode and throttle mode on the hood.
 - The side displays repeat commanded speed and missile readiness. The switches are decorative.
 
-The HUD shows actual speed, heading, attitude and a pulse for each shot. The sight follows the gun axis
-as the model banks. Set **Instrument Sway** on the cockpit prefab to zero to disable the small acceleration
-response of the frame and physical displays. This setting leaves the camera and gunsight unchanged.
+The HUD shows actual speed, heading, attitude and a pulse for each shot. The camera rests 5 cm behind
+the **Eye** anchor. Acceleration and roll shift the viewpoint a few centimetres within the fixed cockpit.
+Set **Instrument Sway** on either cockpit prefab to zero to disable this motion. The projected sight
+stays aligned with the gun axis. `CockpitView.cginc` uses the pilot's local position for both the
+frame and instruments to preserve subpixel detail far from the world origin.
 
 ### Corvettes
 

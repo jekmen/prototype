@@ -104,7 +104,9 @@ namespace SpaceAI2.Demo
             if (InCockpit)
             {
                 smoothedFor = null;
-                transform.SetPositionAndRotation(Cockpit.position, Cockpit.rotation);
+                Transform eye = Cockpit;
+                Vector3 head = HasInstruments ? instruments.UpdateHead(Time.deltaTime) : Vector3.zero;
+                transform.SetPositionAndRotation(eye.TransformPoint(head), eye.rotation);
                 return;
             }
             if (target == null) return;
