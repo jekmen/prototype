@@ -62,7 +62,12 @@ namespace SpaceAI2
             launcher = GetComponent<MissileLauncher>();
         }
 
-        private void OnEnable() => LockCursor(true);
+        private void OnEnable()
+        {
+            stick = Vector2.zero;
+            nextTargetSearch = 0f;
+            LockCursor(true);
+        }
 
         private void OnDisable()
         {

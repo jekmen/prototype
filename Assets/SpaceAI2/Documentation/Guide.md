@@ -250,8 +250,9 @@ The corvette muzzle flashes and explosion prefabs are hand-tuned and are never r
 |---|---|
 | `SpaceAI Systems` | `SpaceAIWorld`, `ProjectileSystem`, `MissileSystem`, `CombatEffects`, one per scene |
 | `Fighter` | Patrol Vigil with twin side guns and a veteran AI pilot |
-| `Fighter Red` | Pirate Umbra with forward gun rails. This variant replaces all three hull meshes, the material, muzzle positions, exhaust settings and shield size |
+| `Fighter Red` | Pirate Umbra with forward gun rails. This variant replaces all three hull meshes, the material, cockpit, muzzle positions, cannon effects, exhaust settings and shield size |
 | `Player Fighter` | Patrol Vigil with `PlayerPilot`, a cannon, heat seekers, cockpit instruments and a `Cockpit Eye` camera point |
+| `Vigil Cockpit`, `Umbra Cockpit` | First-person interiors for the patrol and pirate airframes |
 | `Bastion` | 38 m patrol corvette with eight Sentinel turrets |
 | `Reaver` | 35 m pirate corvette with eight Ravager turrets |
 | `Sentinel Turret`, `Ravager Turret` | Reusable twin guns with independent targeting, recoil and subsystem damage |
@@ -263,17 +264,33 @@ The corvette muzzle flashes and explosion prefabs are hand-tuned and are never r
 | Quickstart | Patrol, pirates and traders as three factions in an asteroid field, two freighters on a route with escorts, a cruiser on each side, UnityEvents and faction changes feeding an event log, respawns, AI overlay | Tab, F3 |
 | Turret Strike | Six aces ordered to destroy only a cruiser's turrets, attack runs close along the hull; switch the priority to turrets, point defense, engines or hull, repair the cruiser | 1–4, R, Tab |
 | Corvette Duel | Bastion and Reaver follow opposing patrol routes. Tab changes ships and F3 toggles the AI overlay. Both ships respawn after destruction. | Tab, F3 |
-| Dogfight | 10 v 10 among 300 asteroids, aces with radar missiles and veterans with heat seekers, stats and cost overlay | Tab, R |
+| Dogfight | 10 v 10 among 300 asteroids. Spectate either side or take control of a fighter. Aces have radar missiles and veterans have heat seekers. | Tab, Shift+Tab, F, C, R |
 | Dogfight Player | The same fight with you in one of the blue seats, starting in the cockpit, and a red cruiser whose subsystems are marked on the HUD: point the nose at one to lock missiles on it | C, R |
 
 `PlayerPilot` flies with a mouse stick (W/S throttle, Shift boost, A/D strafe, Q/E roll, Space recenters, Esc frees
 the cursor), fires the guns on the left button and launches a missile on the right. The seeker picks the enemy
 closest to the nose within twice the missile's lock angle and locks once it is inside the lock cone for the lock
-time; `FlightHud` frames that target, yellow while locking and red when locked, and draws a lead ring ahead of every enemy within 1.5 gun ranges: put it on the crosshair and the guns hit (the ring turns red there; it is dim beyond gun range). `ChaseCamera` switches to the view
-from its **Cockpit** transform with C. In the cockpit, `CockpitDisplays` drives the three screens: speed, shield
-and hull bars, an attitude horizon, missile and lock state, and a top-down radar with the distance to the target.
-The interior is one merged mesh (`Content/Models/Cockpit_Interior_Merged.asset`); only the moving screen parts are
-separate objects.
+time. `FlightHud` frames the target in yellow while locking and red when locked. Lead rings appear within
+1.5 gun ranges, dim beyond gun range and turn red when aligned with the sight.
+
+### Fighter cockpits
+
+In **Dogfight**, Tab selects the next fighter and Shift+Tab jumps to a live fighter on the other team.
+Press F to fly the selected fighter with its current weapons and health. Press F again to return control
+to the AI before changing ships. **Dogfight Player** starts in Vigil and keeps you in that seat.
+C toggles cockpit and chase views. The chase view shows the demo diagnostics.
+
+`FighterCockpit` links the **Eye** on the banking model to a separate **Interior** prefab. `ChaseCamera`
+creates the interior only for the current seat. The default 70° vertical field of view frames the console.
+Both interiors use a combined canopy and console mesh with a 2K texture. The second UV channel selects
+the finish of the trim. Keep that channel intact on reimport.
+
+`CockpitDisplays` draws the flight instruments as one dynamic mesh. The left display tracks shield and hull
+percentages. The centre shows top-down radar with forward up, friendly contacts as squares, enemies as chevrons
+and the selected target circled. The right display shows missile inventory and distance to the selected target
+or nearest hostile. Umbra puts lock progress above the radar. Vigil repeats the throttle mode on the hood.
+The projected sight follows the gun direction as the model banks. The HUD also shows heading, attitude,
+speed and a pulse for each shot. Physical switches on the side consoles are decorative.
 
 ### Corvettes
 

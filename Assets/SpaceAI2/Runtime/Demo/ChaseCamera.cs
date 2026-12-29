@@ -2,6 +2,8 @@ using UnityEngine;
 
 namespace SpaceAI2.Demo
 {
+    // ShipBank poses the eye in LateUpdate.
+    [DefaultExecutionOrder(50)]
     public class ChaseCamera : MonoBehaviour
     {
         [SerializeField] private Transform target;
@@ -19,6 +21,9 @@ namespace SpaceAI2.Demo
         private Quaternion smoothedRotation = Quaternion.identity;
         private Transform smoothedFor;
         private Camera view;
+        private Transform boundTarget;
+        private FighterCockpit seat;
+        private CockpitDisplays instruments;
         private float chaseNearClip;
         private float chaseFieldOfView;
 
@@ -34,14 +39,50 @@ namespace SpaceAI2.Demo
             set => offset = value;
         }
 
-        /// <summary>Eye point inside the target's cockpit; null disables the cockpit view.</summary>
+        /// <summary>The tracked airframe supplies its own eye point. Other targets use the assigned eye.</summary>
         public Transform Cockpit
         {
-            get => cockpit;
+            get => seat != null ? seat.Eye : cockpit;
             set => cockpit = value;
         }
 
-        public bool InCockpit => inCockpit && cockpit != null;
+        public bool InCockpit => inCockpit && Cockpit != null && Cockpit.gameObject.activeInHierarchy;
+        public bool HasInstruments => instruments != null && instruments.isActiveAndEnabled;
+
+        public void SetCockpitView(bool enabled) => inCockpit = enabled;
+
+        private void OnDisable()
+        {
+            if (instruments != null) instruments.gameObject.SetActive(false);
+            if (view == null) return;
+            view.nearClipPlane = chaseNearClip;
+            view.fieldOfView = chaseFieldOfView;
+        }
+
+        private void OnDestroy()
+        {
+            if (instruments != null) Destroy(instruments.gameObject);
+        }
+
+        private void UpdateSeat()
+        {
+            if (boundTarget != target)
+            {
+                if (instruments != null)
+                {
+                    instruments.gameObject.SetActive(false);
+                    Destroy(instruments.gameObject);
+                    instruments = null;
+                }
+                boundTarget = target;
+                seat = target != null ? target.GetComponent<FighterCockpit>() : null;
+            }
+
+            if (InCockpit && seat != null && seat.Interior != null && instruments == null)
+                instruments = Instantiate(seat.Interior, seat.Eye, false);
+            if (instruments != null && instruments.gameObject.activeSelf != InCockpit)
+                instruments.gameObject.SetActive(InCockpit);
+        }
 
         private void Awake()
         {
@@ -54,6 +95,7 @@ namespace SpaceAI2.Demo
         private void LateUpdate()
         {
             if (UnityEngine.Input.GetKeyDown(toggleView)) inCockpit = !inCockpit;
+            UpdateSeat();
             if (view != null)
             {
                 view.nearClipPlane = InCockpit ? cockpitNearClip : chaseNearClip;
@@ -61,7 +103,8 @@ namespace SpaceAI2.Demo
             }
             if (InCockpit)
             {
-                transform.SetPositionAndRotation(cockpit.position, cockpit.rotation);
+                smoothedFor = null;
+                transform.SetPositionAndRotation(Cockpit.position, Cockpit.rotation);
                 return;
             }
             if (target == null) return;

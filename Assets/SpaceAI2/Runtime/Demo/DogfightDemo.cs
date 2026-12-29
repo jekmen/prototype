@@ -20,6 +20,7 @@ namespace SpaceAI2.Demo
 
         private readonly int[] kills = new int[2];
         private int view;
+        private PlayerPilot manualPilot;
         private float elapsed;
         private int switches;
         private int shots;
@@ -119,7 +120,15 @@ namespace SpaceAI2.Demo
         private void Update()
         {
             elapsed += Time.deltaTime;
-            if (player == null && UnityEngine.Input.GetKeyDown(KeyCode.Tab)) ShowView((view + 1) % brains.Length);
+            if (player == null)
+            {
+                if (UnityEngine.Input.GetKeyDown(KeyCode.F)) TogglePilot();
+                if (manualPilot == null && UnityEngine.Input.GetKeyDown(KeyCode.Tab))
+                {
+                    bool otherTeam = UnityEngine.Input.GetKey(KeyCode.LeftShift) || UnityEngine.Input.GetKey(KeyCode.RightShift);
+                    ShowView(NextView(otherTeam));
+                }
+            }
             if (UnityEngine.Input.GetKeyDown(KeyCode.R)) ResetStats();
 
             foreach (CombatBrain brain in brains)
@@ -133,6 +142,48 @@ namespace SpaceAI2.Demo
                 }
                 longestDryChase = Mathf.Max(longestDryChase, context.TimeSinceFiringChance);
             }
+        }
+
+        private int NextView(bool otherTeam)
+        {
+            for (int step = 1; step <= brains.Length; step++)
+            {
+                int next = (view + step) % brains.Length;
+                if (!otherTeam || (brains[next].isActiveAndEnabled && brains[next].Ship.Team != brains[view].Ship.Team))
+                    return next;
+            }
+            return view;
+        }
+
+        // In the spectator scene a pilot can take either seat without changing factions or respawn slots.
+        private void TogglePilot()
+        {
+            CombatBrain brain = brains[view];
+            SpaceShip ship = brain.Ship;
+            if (!ship.TryGetComponent(out AIPilot ai)) return;
+            if (manualPilot != null)
+            {
+                manualPilot.enabled = false;
+                manualPilot = null;
+                brain.enabled = true;
+                ai.enabled = true;
+            }
+            else
+            {
+                if (!ship.isActiveAndEnabled || !ai.enabled || !brain.enabled) return;
+                ai.enabled = false;
+                brain.enabled = false;
+                ShipGun gun = ship.GetComponent<ShipGun>();
+                gun.AimDirection = Vector3.zero;
+                gun.ConvergeDistance = 0f;
+                gun.FuseTime = 0f;
+                if (ship.TryGetComponent(out MissileLauncher launcher)) launcher.Lock(null, null);
+                if (!ship.TryGetComponent(out manualPilot))
+                    manualPilot = ship.gameObject.AddComponent<PlayerPilot>();
+                manualPilot.enabled = true;
+                chaseCamera.SetCockpitView(true);
+            }
+            hud.Bind(ship.Motor, manualPilot);
         }
 
         private void ShowView(int index)
@@ -163,13 +214,14 @@ namespace SpaceAI2.Demo
 
         private void OnGUI()
         {
+            if (chaseCamera != null && chaseCamera.HasInstruments) return;
             style ??= new GUIStyle(GUI.skin.label) { fontSize = 16 };
             text.Clear();
             float minutes = Mathf.Max(elapsed / 60f, 0.01f);
             int total = brains.Length + (player != null ? 1 : 0);
             int alive = player != null && player.isActiveAndEnabled ? 1 : 0;
             foreach (CombatBrain brain in brains)
-                if (brain.isActiveAndEnabled) alive++;
+                if (brain.Ship.isActiveAndEnabled) alive++;
 
             text.Append($"Dogfight {total / 2}v{total / 2} · {elapsed:0} s · kills blue {kills[0]} / red {kills[1]} · alive {alive}\n");
             double aiMs =SpaceAIWorld.TryGet(out SpaceAIWorld world) ? world.LastUpdateMs : 0f;
@@ -178,7 +230,7 @@ namespace SpaceAI2.Demo
             text.Append($"AI {aiMs:0.00} ms · projectiles {projectiles} · shots/s per ship {shots / Mathf.Max(elapsed, 0.01f) / brains.Length:0.0}, accuracy {accuracy:0}% · switches/min per ship {switches / minutes / brains.Length:0.0} · " +
                         $"longest behavior {longestBehavior:0.0} s ({longestBehaviorName}) · longest dry chase {longestDryChase:0.0} s\n");
 
-            if (player != null)
+            if (player != null || manualPilot != null)
             {
                 GUI.Label(new Rect(16, Screen.height - 70, 1400, 60), text.ToString(), style);
                 return;
@@ -193,7 +245,7 @@ namespace SpaceAI2.Demo
                         $"hull {health.Hull:0}/{health.MaxHull:0} shield {health.Shield:0} · target {target} · threat {threat}\n");
             text.Append("Scores:");
             foreach (CombatBehavior behavior in viewed.Behaviors) text.Append($" {behavior.Name} {behavior.LastScore:0.00} ·");
-            text.Append("\nTab switch view · R reset stats");
+            text.Append("\nTab next · Shift+Tab other team · C cockpit · F take/release controls · R reset stats");
             GUI.Label(new Rect(16, Screen.height - 150, 1400, 140), text.ToString(), style);
         }
     }

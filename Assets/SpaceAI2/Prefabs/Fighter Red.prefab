@@ -8,6 +8,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 7225604704701877744, guid: 76268af31b18282409760c6a33918ca4, type: 3}
+      propertyPath: interior
+      value:
+      objectReference: {fileID: 1439279654493387233, guid: 2b35e37ce2b90984a94de064498db089, type: 3}
     - target: {fileID: 3975758984682402211, guid: 76268af31b18282409760c6a33918ca4, type: 3}
       propertyPath: muzzleFlash
       value:

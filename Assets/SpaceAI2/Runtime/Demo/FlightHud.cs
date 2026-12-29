@@ -18,6 +18,11 @@ namespace SpaceAI2.Demo
         private GUIStyle smallStyle;
         private Texture2D ring;
         private readonly List<SpaceShip> nearby = new List<SpaceShip>();
+        private ChaseCamera chase;
+
+        public bool InstrumentView => chase != null && chase.HasInstruments;
+
+        private void Awake() => chase = GetComponent<ChaseCamera>();
 
         /// <summary>Height of the text block in the top-left corner, for other overlays to sit below it.</summary>
         public const float TextHeight = 96f;
@@ -35,6 +40,16 @@ namespace SpaceAI2.Demo
             if (motor == null || motor.Profile == null) return;
             style ??= new GUIStyle(GUI.skin.label) { fontSize = 16 };
 
+            if (!InstrumentView) DrawTelemetry();
+            if (pilot == null || !pilot.isActiveAndEnabled) return;
+            DrawStick(pilot);
+            DrawLeads(pilot);
+            DrawSubsystems(pilot);
+            DrawLock(pilot.Launcher);
+        }
+
+        private void DrawTelemetry()
+        {
             ShipProfile profile = motor.Profile;
             float speed = motor.Speed;
             float slip = Vector3.Angle(motor.transform.forward, motor.Velocity);
@@ -45,13 +60,18 @@ namespace SpaceAI2.Demo
                 "Mouse stick · W/S throttle · Shift boost · A/D strafe · Q/E roll · Space center · Esc cursor" +
                 (pilot != null ? "\nLMB guns · RMB missile · C cockpit" : "");
             GUI.Label(new Rect(16, 16, 700, 140), text, style);
-
-            if (pilot == null) return;
-            DrawStick(pilot);
-            DrawLeads(pilot);
-            DrawSubsystems(pilot);
-            DrawLock(pilot.Launcher);
         }
+
+        // The visual model pitches relative to the rigidbody. Match the collimated gunsight.
+        private Vector2 AimPoint(Camera view, PlayerPilot playerPilot)
+        {
+            if (!InstrumentView || playerPilot.Gun == null)
+                return new Vector2(Screen.width * .5f, Screen.height * .5f);
+            Vector3 p = view.WorldToScreenPoint(view.transform.position + playerPilot.Gun.FireDirection * 1000f);
+            return new Vector2(p.x, Screen.height - p.y);
+        }
+
+        private bool BehindPanel(Vector3 screen) => screen.z <= 0f || (InstrumentView && screen.y < Screen.height * .34f);
 
         /// <summary>Marks where to put the nose so the guns hit each enemy in range.</summary>
         private void DrawLeads(PlayerPilot playerPilot)
@@ -64,7 +84,7 @@ namespace SpaceAI2.Demo
 
             WeaponProfile weapon = gun.Weapon;
             Vector3 origin = ship.Position;
-            Vector2 center = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+            Vector2 center = AimPoint(view, playerPilot);
             world.Registry.Query(origin, weapon.Range * leadRange, nearby);
             foreach (SpaceShip enemy in nearby)
             {
@@ -75,7 +95,7 @@ namespace SpaceAI2.Demo
                 if (time > weapon.Lifetime * leadRange) continue;
 
                 Vector3 screen = view.WorldToScreenPoint(view.transform.position + direction * 1000f);
-                if (screen.z <= 0f) continue;
+                if (BehindPanel(screen)) continue;
                 Vector2 pip = new Vector2(screen.x, Screen.height - screen.y);
 
                 bool inRange = time <= weapon.Lifetime;
@@ -86,7 +106,7 @@ namespace SpaceAI2.Demo
                 Color color = onTarget ? new Color(1f, 0.25f, 0.2f, 0.95f) : inRange ? new Color(0.4f, 1f, 0.5f, 0.85f) : new Color(0.4f, 1f, 0.5f, 0.35f);
 
                 Vector3 body = view.WorldToScreenPoint(enemy.Position);
-                if (body.z > 0f) DrawLine(new Vector2(body.x, Screen.height - body.y), pip, new Color(color.r, color.g, color.b, color.a * 0.35f));
+                if (!BehindPanel(body)) DrawLine(new Vector2(body.x, Screen.height - body.y), pip, new Color(color.r, color.g, color.b, color.a * 0.35f));
                 DrawRing(pip, size, color);
                 DrawBox(pip, 3f, color);
             }
@@ -101,7 +121,7 @@ namespace SpaceAI2.Demo
             smallStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 11, alignment = TextAnchor.UpperCenter };
 
             Subsystem locked = playerPilot.Launcher != null ? playerPilot.Launcher.LockSubsystem : null;
-            Vector2 center = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+            Vector2 center = AimPoint(view, playerPilot);
             world.Registry.Query(ship.Position, subsystemRange, nearby);
             foreach (SpaceShip enemy in nearby)
             {
@@ -109,7 +129,7 @@ namespace SpaceAI2.Demo
                 foreach (Subsystem part in enemy.Subsystems)
                 {
                     Vector3 screen = view.WorldToScreenPoint(part.AimPoint);
-                    if (screen.z <= 0f) continue;
+                    if (BehindPanel(screen)) continue;
                     Vector2 point = new Vector2(screen.x, Screen.height - screen.y);
                     if (part.IsDestroyed)
                     {
@@ -198,16 +218,19 @@ namespace SpaceAI2.Demo
         private void DrawLock(MissileLauncher launcher)
         {
             if (launcher == null || launcher.Missile == null) return;
-            string state = launcher.IsLocked ? "LOCK" : launcher.LockTarget != null ? "seeking" : "no target";
-            if (launcher.LockSubsystem != null && launcher.LockTarget != null) state += " " + launcher.LockSubsystem.name;
-            GUI.Label(new Rect(Screen.width * 0.5f - 160f, Screen.height * 0.5f + stickRadius + 12f, 320f, 24f),
-                $"Missiles {(launcher.Ammo < 0 ? "∞" : launcher.Ammo.ToString())} · {state}", style);
+            if (!InstrumentView)
+            {
+                string state = launcher.IsLocked ? "LOCK" : launcher.LockTarget != null ? "seeking" : "no target";
+                if (launcher.LockSubsystem != null && launcher.LockTarget != null) state += " " + launcher.LockSubsystem.name;
+                GUI.Label(new Rect(Screen.width * 0.5f - 160f, Screen.height * 0.5f + stickRadius + 12f, 320f, 24f),
+                    $"Missiles {(launcher.Ammo < 0 ? "∞" : launcher.Ammo.ToString())} · {state}", style);
+            }
 
             SpaceShip target = launcher.LockTarget;
             Camera view = Camera.main;
             if (target == null || view == null) return;
             Vector3 screen = view.WorldToScreenPoint(launcher.LockPoint);
-            if (screen.z <= 0f) return;
+            if (BehindPanel(screen)) return;
             Vector2 center = new Vector2(screen.x, Screen.height - screen.y);
             float size = Mathf.Lerp(64f, launcher.LockSubsystem != null ? 20f : 28f, launcher.LockProgress);
             Color color = launcher.IsLocked ? new Color(1f, 0.25f, 0.2f, 0.9f) : new Color(1f, 0.85f, 0.2f, 0.8f);
@@ -230,10 +253,17 @@ namespace SpaceAI2.Demo
         private void DrawStick(PlayerPilot playerPilot)
         {
             Vector2 center = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+            Vector2 stick = playerPilot.Stick;
+            if (InstrumentView)
+            {
+                if (stick.magnitude <= playerPilot.DeadZone) return;
+                Vector2 end = center + new Vector2(stick.x, -stick.y) * stickRadius;
+                DrawLine(center, end, new Color(0.9f, 1f, 1f, 0.26f));
+                DrawBox(end, 5f, Color.white);
+                return;
+            }
             DrawBox(center, stickRadius * 2f, new Color(1f, 1f, 1f, 0.08f));
             DrawBox(center, stickRadius * 2f * playerPilot.DeadZone, new Color(1f, 1f, 1f, 0.2f));
-
-            Vector2 stick = playerPilot.Stick;
             Vector2 marker = center + new Vector2(stick.x, -stick.y) * stickRadius;
             DrawBox(marker, 8f, new Color(0.3f, 1f, 0.4f, 0.9f));
         }

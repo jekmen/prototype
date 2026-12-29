@@ -88,7 +88,7 @@ namespace SpaceAI2.Demo
 
         private void OnGUI()
         {
-            if (!show) return;
+            if (!show || (hud != null && hud.InstrumentView)) return;
             style ??= new GUIStyle(GUI.skin.label) { fontSize = 16 };
             int ships = SpaceAIWorld.TryGet(out SpaceAIWorld world) ? world.PilotCount : 0;
             int shots = ProjectileSystem.TryGet(out ProjectileSystem projectiles) ? projectiles.Count : 0;
