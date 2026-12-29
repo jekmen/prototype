@@ -271,8 +271,8 @@ barrels. All levels share one set of base color, normal and mask maps per model.
 |---|---:|---:|---:|---:|
 | Bastion hull | 87,008 | 19,500 | 6,200 | 4K |
 | Reaver hull | 64,560 | 19,500 | 6,200 | 4K |
-| Sentinel turret | 13,166 | 2,814 | 798 | 2K |
-| Ravager turret | 14,424 | 2,778 | 816 | 2K |
+| Sentinel turret | 12,988 | 2,822 | 808 | 2K |
+| Ravager turret | 15,152 | 2,820 | 808 | 2K |
 
 Each `ShipEffects` component places two exhausts at the nozzle positions in ship space.
 `CorvetteExhaust.shader` draws three arcs of plasma around Bastion's central spike. On Reaver, **Split chevron**
