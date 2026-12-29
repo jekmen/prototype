@@ -3,6 +3,7 @@ Shader "SpaceAI2/Effects/Turret Flash"
     Properties
     {
         [Toggle(_VENTS)] _Vents ("Cross vents", Float) = 0
+        [KeywordEnum(Off, Twin, Split)] _Rails ("Fighter rails", Float) = 0
         [HDR] _Core ("Incandescent core", Color) = (0.62,0.94,1,1)
         [HDR] _Gas ("Ionised gas", Color) = (0.028,0.44,1,1)
         [HDR] _Glow ("Afterglow", Color) = (0.035,0.12,1,1)
@@ -25,6 +26,7 @@ Shader "SpaceAI2/Effects/Turret Flash"
             #pragma fragment frag
             #pragma target 3.0
             #pragma shader_feature_local_fragment _VENTS
+            #pragma shader_feature_local_fragment _ _RAILS_TWIN _RAILS_SPLIT
             #include "UnityCG.cginc"
 
             sampler2D _Flow;
@@ -73,6 +75,13 @@ Shader "SpaceAI2/Effects/Turret Flash"
                 float shockZ = 0.08 + 1.36 * expand;
                 float shockWidth = 0.024 + 0.05 * t;
                 float shock = (1 - smoothstep(0.28, 0.88, t));
+                #if defined(_RAILS_TWIN) || defined(_RAILS_SPLIT)
+                    // A sharper, faster front for the small calibre barrels.
+                    radius = 0.125 + 0.85 * expand;
+                    shockZ = 0.11 + 1.94 * expand;
+                    shockWidth *= 0.82;
+                    shock *= 1 - smoothstep(0.24, 0.65, t);
+                #endif
                 float mip = clamp(log2(max(1, i.pos.w * 0.22)), 0.3, 3.5);
                 #ifdef _VENTS
                     float reach = (1.22 + 1.47 * attack) * (1 - 0.58 * t);
@@ -103,9 +112,25 @@ Shader "SpaceAI2/Effects/Turret Flash"
                     float belly = smoothstep(0, 0.32, z) * (1 - smoothstep(0.30, 1, z));
                     float width = 0.105 + spread * belly + 0.16 * expand;
                     float2 distorted = p.xy + noise.xy * (0.04 + z * 0.31 + t * 0.65);
+                    float bore = (0.091 + belly * 0.06) * (1 - 0.45 * z);
+                    #ifdef _RAILS_TWIN
+                        // Vigil has two stacked bores. Both feed a single, tightly focused bolt.
+                        float merge = smoothstep(0.11, 1.21, p.z);
+                        distorted.y = abs(distorted.y) - 0.156 * (1 - merge);
+                        distorted.xy -= noise.xy * 0.14 * z;
+                        width *= 0.47 + merge * 0.36;
+                        bore *= 0.65 + merge * 0.14;
+                    #elif defined(_RAILS_SPLIT)
+                        // Umbra's rectangular rail sheds two swept lateral sheets of hot gas.
+                        float fan = smoothstep(0, 0.18, p.z) * (1 - smoothstep(0.61, 2.13, p.z));
+                        float2 sheet = float2(abs(distorted.x) - (0.06 + 0.55 * p.z), distorted.y * 1.43);
+                        float wing = exp2(-dot(sheet, sheet) * 83) * fan;
+                        sum.xy += float2(0.28, 1.74) * wing;
+                        distorted.y *= 1.27;
+                        width *= 0.88;
+                    #endif
                     float q = length(distorted) / (width * (1 + noise.z * 0.58));
                     float gas = exp2(-2.95 * q * q) * plume * saturate(0.85 + noise.z * 1.3);
-                    float bore = (0.091 + belly * 0.06) * (1 - 0.45 * z);
                     float core = exp2(-1.85 * dot(distorted, distorted) / (bore * bore)) * plume;
                     float halo = exp2(-4.3 * r * r - 1.85 * (p.z - 0.31) * (p.z - 0.31));
 
@@ -120,6 +145,10 @@ Shader "SpaceAI2/Effects/Turret Flash"
 
                     // The compression front travels independently of the collapsing central flame.
                     float2 d = float2(r - radius, p.z - shockZ) + noise.xz * (0.016 + t * 0.18);
+                    #ifdef _RAILS_SPLIT
+                        d.x += length(p.xy * float2(0.86, 1.65)) - r;
+                        d.y -= abs(p.x) * 0.28;
+                    #endif
                     float thickness = shockWidth * shockWidth + dot(stepRay, stepRay) * 0.095;
                     float rim = exp2(-dot(d, d) / thickness) * saturate(0.87 + noise.y * (0.65 + 3 * t));
                     sum += float4(core, gas, halo, rim);

@@ -184,6 +184,7 @@ shader. The shield uses `Shield.shader` for refraction. Vigil and Umbra use `Exh
 | `HitSurface` | Shots hitting rocks and other colliders |
 | `ExplosionShip`, `ExplosionMissile` | Ship deaths, missile and flak detonations; a small pop for missiles shot down, out of fuel or hitting before arming |
 | `EngineExhaust` | Default looping exhaust for each nozzle |
+| `Vigil Flash`, `Umbra Flash` | Patrol and pirate fighter cannon bursts, paired with the corresponding `Bolt` tracer materials |
 | `Vigil Exhaust`, `Umbra Exhaust` | Blue circular jets on patrol fighters and crimson slot jets on pirate fighters |
 | `Bastion Exhaust`, `Reaver Exhaust` | Blue annular jets and paired red sheets of plasma on the corvettes |
 | `MissileFlame` | Each missile and torpedo while its motor burns, scaled by the profile's **Width** and tinted with **Flame Color** |
@@ -216,6 +217,12 @@ The `TurretFlash` component drives the plasma pulse and a short, shadowless poin
 **Detail Distance** and **Light Distance** on each flash prefab. The default limits are 150 m for the plasma
 and 60 m for the light. The particle flash and streaks continue to **Cull Distance**.
 The matching flash material controls core colour, gas, afterglow, cross vents and intensity.
+
+On fighters, **Muzzle Flash** and **Tracer** on `ShipGun` override the cannon visuals for that airframe.
+Vigil's twin jets converge into a blue lance. Umbra vents hot gas sideways around a red bolt.
+Each flash follows the selected muzzle and its firing direction as the ship banks. The near-field plasma
+and light stop at 118 m and 52 m respectively. The particles use the scene's **Cull Distance**.
+Both fighters share the same cannon profile. Laser and flak overrides keep their own effects.
 
 Use **Exhaust Prefab** to select a particle system per hull. The `Vigil Exhaust` and `Umbra Exhaust` variants in
 `Content/Effects` set the emission shape, colors and size over lifetime. Leave the field empty to use the scene's

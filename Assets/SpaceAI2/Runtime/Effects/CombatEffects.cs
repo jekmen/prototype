@@ -208,14 +208,14 @@ namespace SpaceAI2
             Play(ship ? shipExplosion : missileExplosion, point, Quaternion.identity, scale, explosionCullDistance);
 
         private void OnFired(WeaponProfile weapon, SpaceShip owner, Vector3 origin, Vector3 direction,
-            ShipTurret turret, Transform muzzle)
+            ProjectileSystem.ShotVisual visual)
         {
             if (owner != null && !owner.VisualEffects) return;
-            if (muzzle != null && turret.MuzzleFlash != null)
+            if (visual.Muzzle != null && visual.Flash != null)
             {
-                bool rapid = turret.Role == TurretRole.PointDefense;
-                ParticleSystem burst = Play(turret.MuzzleFlash, origin, muzzle.rotation, rapid ? 0.7f : 1f,
-                    cullDistance, anchor: muzzle);
+                bool rapid = visual.PointDefense;
+                ParticleSystem burst = Play(visual.Flash, origin, visual.LocalAim, rapid ? 0.7f : 1f,
+                    cullDistance, anchor: visual.Muzzle);
                 if (burst != null && burst.TryGetComponent(out TurretFlash pulse))
                     pulse.Ignite(rapid, view != null ? (view.position - origin).sqrMagnitude : 0f);
                 return;
@@ -292,7 +292,7 @@ namespace SpaceAI2
             effect.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             Transform parent = anchor != null ? anchor : transform;
             if (t.parent != parent) t.SetParent(parent, false);
-            if (anchor != null) t.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            if (anchor != null) t.SetLocalPositionAndRotation(Vector3.zero, rotation);
             else t.SetPositionAndRotation(point, rotation);
             t.localScale = pool.Scale * scale;
             if (!effect.gameObject.activeSelf) effect.gameObject.SetActive(true);

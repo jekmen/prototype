@@ -79,8 +79,6 @@ namespace SpaceAI2
         [Tooltip("Optional local +Z effect attached to each sliding barrel as it fires.")]
         [SerializeField] private ParticleSystem muzzleFlash;
 
-        internal ParticleSystem MuzzleFlash => muzzleFlash;
-
         private readonly List<SpaceShip> scratch = new List<SpaceShip>();
         private SpaceShip ship;
         private Subsystem subsystem;
@@ -287,7 +285,8 @@ namespace SpaceAI2
                 direction = (direction + rotation * new Vector3(jitter.x, jitter.y, 0f)).normalized;
             }
             float fuse = weapon.Kind == WeaponKind.Flak ? time * (1f + UnityEngine.Random.Range(-fuseError, fuseError)) : 0f;
-            ProjectileSystem.Instance.Fire(weapon, ship, origin, direction, fuse, this, muzzle);
+            var visual = new ProjectileSystem.ShotVisual(muzzle, muzzleFlash, pointDefense: role == TurretRole.PointDefense);
+            ProjectileSystem.Instance.Fire(weapon, ship, origin, direction, fuse, visual);
             Fired?.Invoke(this);
             return true;
         }

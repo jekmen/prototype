@@ -183,6 +183,8 @@ MonoBehaviour:
   - {fileID: 7548113794212045028}
   - {fileID: 1713098645966425912}
   gimbalAngle: 6
+  muzzleFlash: {fileID: 1237903303132347484, guid: 78505742c651a484f831df08ed831b9f, type: 3}
+  tracer: {fileID: 2100000, guid: a0c590538c8c1534582902a02b456e7e, type: 2}
 --- !u!114 &159966775507985967
 MonoBehaviour:
   m_ObjectHideFlags: 0

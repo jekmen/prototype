@@ -12,6 +12,12 @@ namespace SpaceAI2
         [Tooltip("Cone around the nose the barrels can swivel within to meet the aim direction, degrees.")]
         [SerializeField, Range(0f, 30f)] private float gimbalAngle = 2f;
 
+        [Header("Cannon effects")]
+        [Tooltip("Pooled flash facing +Z at the firing muzzle. Empty uses the scene's default flash.")]
+        [SerializeField] private ParticleSystem muzzleFlash;
+        [Tooltip("Optional instanced tracer material with its own colour for this hull.")]
+        [SerializeField] private Material tracer;
+
         private SpaceShip ship;
         private Vector3[] localMuzzles;
         private float cooldown;
@@ -101,7 +107,9 @@ namespace SpaceAI2
                 direction = (direction + body.rotation * new Vector3(jitter.x, jitter.y, 0f)).normalized;
             }
 
-            ProjectileSystem.Instance.Fire(weapon, ship, origin, direction, FuseTime);
+            var visual = weapon.Kind == WeaponKind.Cannon
+                ? new ProjectileSystem.ShotVisual(muzzle, muzzleFlash, tracer, direction) : default;
+            ProjectileSystem.Instance.Fire(weapon, ship, origin, direction, FuseTime, visual);
             Fired?.Invoke(this);
         }
     }

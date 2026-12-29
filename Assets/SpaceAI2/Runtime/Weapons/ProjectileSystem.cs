@@ -14,6 +14,29 @@ namespace SpaceAI2
     [DefaultExecutionOrder(110)]
     public class ProjectileSystem : MonoBehaviour
     {
+        // The visible muzzle follows banking and recoil. Physics and public listeners use the launch pose.
+        internal readonly struct ShotVisual
+        {
+            public readonly Transform Muzzle;
+            public readonly ParticleSystem Flash;
+            public readonly Material Tracer;
+            public readonly bool PointDefense;
+            public readonly Quaternion LocalAim;
+
+            public ShotVisual(Transform muzzle, ParticleSystem flash, Material tracer = null,
+                Vector3 aim = default, bool pointDefense = false)
+            {
+                Muzzle = muzzle;
+                Flash = flash;
+                Tracer = tracer;
+                PointDefense = pointDefense;
+                // Turrets animate their own pivots. A fixed gun can converge or gimbal relative to its mount.
+                LocalAim = muzzle != null && aim != Vector3.zero
+                    ? Quaternion.FromToRotation(Vector3.forward, muzzle.InverseTransformDirection(aim))
+                    : Quaternion.identity;
+            }
+        }
+
         private struct Projectile
         {
             public Vector3 Position;
@@ -43,7 +66,7 @@ namespace SpaceAI2
         [SerializeField, Min(16)] private int initialCapacity = 1024;
 
         private readonly List<WeaponProfile> weapons = new List<WeaponProfile>();
-        private readonly Dictionary<WeaponProfile, int> weaponIndex = new Dictionary<WeaponProfile, int>();
+        private readonly Dictionary<(WeaponProfile, Material), int> weaponIndex = new Dictionary<(WeaponProfile, Material), int>();
         private readonly List<Material> materials = new List<Material>();
         private readonly List<Beam> beams = new List<Beam>();
         private readonly List<SpaceShip> blastScratch = new List<SpaceShip>();
@@ -60,8 +83,7 @@ namespace SpaceAI2
         public event Action<HitInfo> Impact;
         /// <summary>Raised for every shot, from the muzzle, before the shot travels.</summary>
         public event Action<WeaponProfile, SpaceShip, Vector3, Vector3> Fired;
-        // The visual muzzle follows interpolated aim and recoil. Physics and public listeners use the launch pose.
-        internal event Action<WeaponProfile, SpaceShip, Vector3, Vector3, ShipTurret, Transform> MuzzleFired;
+        internal event Action<WeaponProfile, SpaceShip, Vector3, Vector3, ShotVisual> MuzzleFired;
         /// <summary>Raised where a fused shot bursts, whether or not it damages anything.</summary>
         public event Action<WeaponProfile, Vector3> Detonated;
 
@@ -93,14 +115,14 @@ namespace SpaceAI2
         }
 
         public void Fire(WeaponProfile weapon, SpaceShip owner, Vector3 origin, Vector3 direction, float fuse = 0f) =>
-            Fire(weapon, owner, origin, direction, fuse, null, null);
+            Fire(weapon, owner, origin, direction, fuse, default);
 
         internal void Fire(WeaponProfile weapon, SpaceShip owner, Vector3 origin, Vector3 direction, float fuse,
-            ShipTurret turret, Transform muzzle)
+            ShotVisual visual)
         {
             if (weapon == null) return;
-            int index = IndexOf(weapon);
-            MuzzleFired?.Invoke(weapon, owner, origin, direction, turret, muzzle);
+            int index = IndexOf(weapon, visual.Tracer);
+            MuzzleFired?.Invoke(weapon, owner, origin, direction, visual);
             Fired?.Invoke(weapon, owner, origin, direction);
 
             if (weapon.IsInstant)
@@ -325,16 +347,18 @@ namespace SpaceAI2
             Impact?.Invoke(info);
         }
 
-        private int IndexOf(WeaponProfile weapon)
+        private int IndexOf(WeaponProfile weapon, Material tracer)
         {
-            if (weaponIndex.TryGetValue(weapon, out int index)) return index;
+            // Both fighters share the cannon's ballistics. Batch their bolts by material as well as weapon.
+            if (weaponIndex.TryGetValue((weapon, tracer), out int index)) return index;
             index = weapons.Count;
             weapons.Add(weapon);
-            weaponIndex.Add(weapon, index);
+            weaponIndex.Add((weapon, tracer), index);
 
-            Material source = tracerMaterial != null ? tracerMaterial : new Material(Shader.Find("SpaceAI2/Tracer"));
-            var material = new Material(source) { color = weapon.TracerColor, enableInstancing = true };
-            if (source != tracerMaterial) Destroy(source);
+            Material source = tracer != null ? tracer : tracerMaterial;
+            var material = source != null ? new Material(source) : new Material(Shader.Find("SpaceAI2/Tracer"));
+            if (tracer == null) material.color = weapon.TracerColor;
+            material.enableInstancing = true;
             materials.Add(material);
             return index;
         }
