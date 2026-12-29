@@ -89,7 +89,7 @@ namespace SpaceAI2
         {
             if (projectiles == null && ProjectileSystem.TryGet(out projectiles))
             {
-                projectiles.Fired += OnFired;
+                projectiles.MuzzleFired += OnFired;
                 projectiles.Impact += OnImpact;
                 projectiles.Detonated += OnBurst;
             }
@@ -109,7 +109,7 @@ namespace SpaceAI2
             if (instance == this) instance = null;
             if (projectiles != null)
             {
-                projectiles.Fired -= OnFired;
+                projectiles.MuzzleFired -= OnFired;
                 projectiles.Impact -= OnImpact;
                 projectiles.Detonated -= OnBurst;
             }
@@ -185,14 +185,41 @@ namespace SpaceAI2
             return distanceSquared <= cullDistance * cullDistance;
         }
 
-        public void Hit(Vector3 point, Vector3 normal, bool shield) =>
-            Play(shield ? shieldHit : hullHit, point, Rotation(normal), 1f, cullDistance);
+        public void Hit(Vector3 point, Vector3 normal, bool shield)
+        {
+            if (shield) ShieldImpact(null, point, normal, default, 1f);
+            else Play(hullHit, point, Rotation(normal), 1f, cullDistance);
+        }
+
+        internal void ShieldImpact(Transform model, Vector3 point, Vector3 normal, Color tint, float scale)
+        {
+            ParticleSystem flash = Play(shieldHit, point, Rotation(normal), scale, cullDistance);
+            if (flash == null) return;
+            if (model != null) flash.transform.SetParent(model, true);
+            var main = flash.main;
+            main.startColor = model != null ? Color.Lerp(tint, Color.white, 0.18f) : shieldHit.main.startColor;
+            if (flash.transform.childCount == 0 || !flash.transform.GetChild(0).TryGetComponent(out ParticleSystem sparks)) return;
+            main = sparks.main;
+            if (model != null) main.startColor = Color.Lerp(tint, Color.white, 0.52f);
+            else if (shieldHit.transform.GetChild(0).TryGetComponent(out ParticleSystem source)) main.startColor = source.main.startColor;
+        }
 
         public void Explosion(Vector3 point, float scale, bool ship) =>
             Play(ship ? shipExplosion : missileExplosion, point, Quaternion.identity, scale, explosionCullDistance);
 
-        private void OnFired(WeaponProfile weapon, SpaceShip owner, Vector3 origin, Vector3 direction)
+        private void OnFired(WeaponProfile weapon, SpaceShip owner, Vector3 origin, Vector3 direction,
+            ShipTurret turret, Transform muzzle)
         {
+            if (owner != null && !owner.VisualEffects) return;
+            if (muzzle != null && turret.MuzzleFlash != null)
+            {
+                bool rapid = turret.Role == TurretRole.PointDefense;
+                ParticleSystem burst = Play(turret.MuzzleFlash, origin, muzzle.rotation, rapid ? 0.7f : 1f,
+                    cullDistance, anchor: muzzle);
+                if (burst != null && burst.TryGetComponent(out TurretFlash pulse))
+                    pulse.Ignite(rapid, view != null ? (view.position - origin).sqrMagnitude : 0f);
+                return;
+            }
             ParticleSystem flash = Play(muzzleFlash, origin, Rotation(direction), 1f, cullDistance);
             if (flash == null) return;
             // The flash is shorter than a frame or two of flight, but it still has to ride with the ship.
@@ -253,7 +280,8 @@ namespace SpaceAI2
         private static Quaternion Rotation(Vector3 forward) =>
             forward.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(forward) : Quaternion.identity;
 
-        private ParticleSystem Play(ParticleSystem prefab, Vector3 point, Quaternion rotation, float scale, float distance, int max = 0)
+        private ParticleSystem Play(ParticleSystem prefab, Vector3 point, Quaternion rotation, float scale, float distance,
+            int max = 0, Transform anchor = null)
         {
             if (prefab == null) return null;
             if (view != null && (view.position - point).sqrMagnitude > distance * distance) return null;
@@ -261,9 +289,11 @@ namespace SpaceAI2
 
             ParticleSystem effect = pool.Take(max > 0 ? max : maxPerEffect);
             Transform t = effect.transform;
-            if (t.parent != transform) t.SetParent(transform, false);
             effect.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            t.SetPositionAndRotation(point, rotation);
+            Transform parent = anchor != null ? anchor : transform;
+            if (t.parent != parent) t.SetParent(parent, false);
+            if (anchor != null) t.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            else t.SetPositionAndRotation(point, rotation);
             t.localScale = pool.Scale * scale;
             if (!effect.gameObject.activeSelf) effect.gameObject.SetActive(true);
             effect.Play(true);

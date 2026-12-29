@@ -24,6 +24,7 @@ namespace SpaceAI2
 
         private const float ShieldFade = 1.25f;
         private static readonly int HitsId = Shader.PropertyToID("_Hits");
+        private static readonly int EnergyId = Shader.PropertyToID("_Energy");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
         private static readonly Color CharColor = new Color(0.12f, 0.1f, 0.09f);
         private static MaterialPropertyBlock charProperties;
@@ -39,7 +40,7 @@ namespace SpaceAI2
         private Transform model;
         // xyz: hit direction on the unit shield, w: hit time. The shader animates the last four.
         private readonly Vector4[] shieldHits = new Vector4[4];
-        private int shieldHitIndex;
+        private Vector4 shieldEnergy;
         private float lastShieldHit = -100f;
         private MaterialPropertyBlock shieldProperties;
 
@@ -146,20 +147,47 @@ namespace SpaceAI2
         private void OnDamaged(ShipHealth source, HitInfo hit)
         {
             if (effects == null) return;
-            bool shield = source.LastShieldDamage > 0f;
-            if (shield && model != null) AddShieldHit(hit.Point);
-            effects.Hit(hit.Point, hit.Normal, shield);
+            if (source.LastShieldDamage > 0f && model != null) AddShieldHit(hit, source.LastShieldDamage);
             // A hit that breaks through the shield also marks the hull.
-            if (shield && hit.Damage > source.LastShieldDamage) effects.Hit(hit.Point, hit.Normal, false);
+            if (hit.Damage > source.LastShieldDamage) effects.Hit(hit.Point, hit.Normal, false);
         }
 
-        private void AddShieldHit(Vector3 point)
+        private Color ShieldColor => ship.Faction != null ? ship.Faction.Color : ShieldColors[ship.Team == 0 ? 0 : 1];
+
+        private void AddShieldHit(HitInfo hit, float absorbed)
         {
-            Vector3 local = model.InverseTransformPoint(point);
-            local = new Vector3(local.x / shieldSize.x, local.y / shieldSize.y, local.z / shieldSize.z).normalized;
+            // Trace back from the hull to the entry point in unit-sphere space. Blasts have no shot direction.
+            Vector3 inverse = new Vector3(2f / Mathf.Max(0.01f, shieldSize.x), 2f / Mathf.Max(0.01f, shieldSize.y),
+                2f / Mathf.Max(0.01f, shieldSize.z));
+            Quaternion toLocal = Quaternion.Inverse(model.rotation);
+            Vector3 p = Vector3.Scale(toLocal * (hit.Point - model.position), inverse);
+            Vector3 d = Vector3.Scale(toLocal * -hit.Direction, inverse).normalized;
+            float b = Vector3.Dot(p, d);
+            float discriminant = b * b + 1f - p.sqrMagnitude;
+            Vector3 local = discriminant > 0f ? p + d * (Mathf.Sqrt(discriminant) - b) : p;
+            if (local.sqrMagnitude < 0.0001f) local = Vector3.Scale(toLocal * hit.Normal, inverse);
+            local.Normalize();
             if (local.sqrMagnitude < 0.01f) local = Vector3.forward;
-            shieldHits[shieldHitIndex++ % shieldHits.Length] = new Vector4(local.x, local.y, local.z, Time.time);
+
+            // Simultaneous hits in one patch share a wave, leaving room for impacts elsewhere.
+            int slot = 0;
+            float energy = Mathf.Clamp01(Mathf.Sqrt(absorbed / 24f));
+            for (int i = 0; i < shieldHits.Length; i++)
+            {
+                if (Time.time - shieldHits[i].w < 0.075f && Vector3.Dot(local, shieldHits[i]) > 0.985f)
+                {
+                    slot = i;
+                    energy = Mathf.Min(1f, Mathf.Max(energy, shieldEnergy[i]) + 0.12f);
+                    break;
+                }
+                if (shieldHits[i].w < shieldHits[slot].w) slot = i;
+            }
+            shieldHits[slot] = new Vector4(local.x, local.y, local.z, Time.time);
+            shieldEnergy[slot] = energy;
             lastShieldHit = Time.time;
+            Vector3 point = model.position + model.rotation * Vector3.Scale(local, shieldSize) * 0.5f;
+            Vector3 normal = model.rotation * Vector3.Scale(local, inverse).normalized;
+            effects.ShieldImpact(model, point, normal, ShieldColor, 0.52f + 0.55f * energy);
         }
 
         private void DrawShield()
@@ -168,7 +196,8 @@ namespace SpaceAI2
                 !effects.IsNear(ship.Position)) return;
             shieldProperties ??= new MaterialPropertyBlock();
             shieldProperties.SetVectorArray(HitsId, shieldHits);
-            shieldProperties.SetColor(ColorId, ship.Faction != null ? ship.Faction.Color : ShieldColors[ship.Team == 0 ? 0 : 1]);
+            shieldProperties.SetVector(EnergyId, shieldEnergy);
+            shieldProperties.SetColor(ColorId, ShieldColor);
             Graphics.DrawMesh(effects.ShieldMesh, Matrix4x4.TRS(model.position, model.rotation, shieldSize), effects.ShieldMaterial,
                 gameObject.layer, null, 0, shieldProperties, ShadowCastingMode.Off, false);
         }
@@ -186,7 +215,11 @@ namespace SpaceAI2
             charProperties ??= new MaterialPropertyBlock();
             charProperties.SetColor(ColorId, CharColor);
             foreach (Renderer renderer in part.GetComponentsInChildren<Renderer>(true))
-                renderer.SetPropertyBlock(charred ? charProperties : null);
+            {
+                // A pooled flash can be borrowed by another ship on the next shot.
+                if (renderer.GetComponentInParent<TurretFlash>() == null)
+                    renderer.SetPropertyBlock(charred ? charProperties : null);
+            }
         }
 
         private void OnDestroy()

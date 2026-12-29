@@ -76,6 +76,10 @@ namespace SpaceAI2
         [SerializeField] private Transform[] slidingBarrels;
         [SerializeField, Min(0f)] private float recoilDistance = 0.18f;
         [SerializeField, Min(0.01f)] private float returnTime = 0.16f;
+        [Tooltip("Optional local +Z effect attached to each sliding barrel as it fires.")]
+        [SerializeField] private ParticleSystem muzzleFlash;
+
+        internal ParticleSystem MuzzleFlash => muzzleFlash;
 
         private readonly List<SpaceShip> scratch = new List<SpaceShip>();
         private SpaceShip ship;
@@ -273,6 +277,7 @@ namespace SpaceAI2
                 BlockedShots++;
                 return false;
             }
+            Transform muzzle = muzzlePositions != null ? slidingBarrels[barrel] : null;
             if (recoil != null) recoil[barrel] = 1f;
             barrel = (barrel + 1) % (muzzlePositions?.Length ?? barrels);
 
@@ -282,7 +287,7 @@ namespace SpaceAI2
                 direction = (direction + rotation * new Vector3(jitter.x, jitter.y, 0f)).normalized;
             }
             float fuse = weapon.Kind == WeaponKind.Flak ? time * (1f + UnityEngine.Random.Range(-fuseError, fuseError)) : 0f;
-            ProjectileSystem.Instance.Fire(weapon, ship, origin, direction, fuse);
+            ProjectileSystem.Instance.Fire(weapon, ship, origin, direction, fuse, this, muzzle);
             Fired?.Invoke(this);
             return true;
         }

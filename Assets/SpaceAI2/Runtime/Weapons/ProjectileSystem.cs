@@ -60,6 +60,8 @@ namespace SpaceAI2
         public event Action<HitInfo> Impact;
         /// <summary>Raised for every shot, from the muzzle, before the shot travels.</summary>
         public event Action<WeaponProfile, SpaceShip, Vector3, Vector3> Fired;
+        // The visual muzzle follows interpolated aim and recoil. Physics and public listeners use the launch pose.
+        internal event Action<WeaponProfile, SpaceShip, Vector3, Vector3, ShipTurret, Transform> MuzzleFired;
         /// <summary>Raised where a fused shot bursts, whether or not it damages anything.</summary>
         public event Action<WeaponProfile, Vector3> Detonated;
 
@@ -90,10 +92,15 @@ namespace SpaceAI2
             set => tracerMaterial = value;
         }
 
-        public void Fire(WeaponProfile weapon, SpaceShip owner, Vector3 origin, Vector3 direction, float fuse = 0f)
+        public void Fire(WeaponProfile weapon, SpaceShip owner, Vector3 origin, Vector3 direction, float fuse = 0f) =>
+            Fire(weapon, owner, origin, direction, fuse, null, null);
+
+        internal void Fire(WeaponProfile weapon, SpaceShip owner, Vector3 origin, Vector3 direction, float fuse,
+            ShipTurret turret, Transform muzzle)
         {
             if (weapon == null) return;
             int index = IndexOf(weapon);
+            MuzzleFired?.Invoke(weapon, owner, origin, direction, turret, muzzle);
             Fired?.Invoke(weapon, owner, origin, direction);
 
             if (weapon.IsInstant)

@@ -33,10 +33,14 @@ namespace SpaceAI2.Editor
             trail.mainTextureOffset = new Vector2(0.5f, 0f);
             EditorUtility.SetDirty(trail);
             if (AssetDatabase.LoadAssetAtPath<Material>(ShieldPath) == null)
-                AssetDatabase.CreateAsset(new Material(AssetDatabase.LoadAssetAtPath<Shader>(Folder + "/Shield.shader")), ShieldPath);
+            {
+                var shield = new Material(AssetDatabase.LoadAssetAtPath<Shader>(Folder + "/Shield.shader"));
+                shield.SetTexture("_Flow", AssetDatabase.LoadAssetAtPath<Texture2D>(Folder + "/PlasmaFlow.png"));
+                AssetDatabase.CreateAsset(shield, ShieldPath);
+            }
             Save(MuzzleFlash(additive), "MuzzleFlash");
             Save(Hit("HitHull", additive, alpha, Orange, 4f, 16, true), "HitHull");
-            Save(Hit("HitShield", additive, alpha, ShieldBlue, 7f, 8, false), "HitShield");
+            Save(ShieldHit(additive), "HitShield");
             Save(Hit("HitSurface", additive, alpha, new Color(1f, 0.8f, 0.55f), 3f, 12, true), "HitSurface");
             Save(Exhaust(additive), "EngineExhaust");
             Save(MissileFlame(additive), "MissileFlame");
@@ -117,6 +121,30 @@ namespace SpaceAI2.Editor
             Burst(sparks, 3);
             Cone(sparks, 8f, 0.05f);
             Stretch(sparks, 0.03f);
+            return flash.gameObject;
+        }
+
+        private static GameObject ShieldHit(Material additive)
+        {
+            ParticleSystem flash = System("HitShield", null, additive, ParticleSystemSimulationSpace.Local);
+            var main = flash.main;
+            main.startLifetime = 0.16f;
+            main.startSpeed = 0f;
+            main.startSize = new ParticleSystem.MinMaxCurve(4.5f, 6f);
+            main.startColor = ShieldBlue;
+            Burst(flash, 1);
+            Fade(flash, Color.white, Color.white, 0.5f);
+
+            ParticleSystem sparks = System("Sparks", flash.transform, additive, ParticleSystemSimulationSpace.Local);
+            main = sparks.main;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.13f, 0.32f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(7f, 19f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.07f, 0.17f);
+            main.startColor = Color.Lerp(ShieldBlue, Color.white, 0.4f);
+            Burst(sparks, 12);
+            Cone(sparks, 78f, 0.1f);
+            Stretch(sparks, 0.026f);
+            Fade(sparks, Color.white, Color.white, 0.3f);
             return flash.gameObject;
         }
 

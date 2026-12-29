@@ -178,7 +178,8 @@ shader. The shield uses `Shield.shader` for refraction. Vigil and Umbra use `Exh
 
 | Prefab | Played for |
 |---|---|
-| `MuzzleFlash` | Every gun shot, tinted with the weapon's tracer colour |
+| `MuzzleFlash` | Default gun flash, tinted with the weapon's tracer colour |
+| `Sentinel Flash`, `Ravager Flash` | Blue plasma lance on Bastion, amber discharge with four vent jets on Reaver |
 | `HitHull`, `HitShield` | Damage to a ship, split by `ShipHealth.LastShieldDamage` |
 | `HitSurface` | Shots hitting rocks and other colliders |
 | `ExplosionShip`, `ExplosionMissile` | Ship deaths, missile and flak detonations; a small pop for missiles shot down, out of fuel or hitting before arming |
@@ -199,9 +200,23 @@ The ship prefabs store nozzle positions and shield dimensions on `ShipEffects`. 
 `SpaceShip` adds it at startup when the scene has `CombatEffects` and **Visual Effects** is enabled.
 Turn off **Visual Effects** before play to disable the effects on either kind of ship.
 `ShipEffects` puts an exhaust at each nozzle under `ShipBank.Visual`, scales it with throttle, boost
-and engine power, and plays hits and the death explosion. A destroyed subsystem explodes and its model stays charred until `Subsystem.Restore()`. A shield hit also draws the shield: an ellipsoid of
-**Shield Size** around the model where a patch of refracted, team-coloured energy ripples out from each of the last
-four hits and fades in about a second. It uses the **Shield Material** on `CombatEffects` (`Shield.mat`).
+and engine power, and plays hits and the death explosion. A destroyed subsystem explodes and its model stays
+charred until `Subsystem.Restore()`.
+
+**Shield Size** sets the diameters of the ellipsoid around the model. `ShipEffects` traces the shot back from
+the collider to the shield surface. The flash, sparks and refracted wave follow that point as the ship moves.
+Absorbed damage controls the wave's reach and brightness. The shader draws up to four local impacts for
+about a second each. Closely grouped hits share a wave. Damage that gets through still sparks on the hull.
+Use **Shield Material** on `CombatEffects` to adjust the intensity and refraction in pixels on `Shield.mat`.
+All shields share one background capture per camera.
+
+On a turret with **Sliding Barrels**, assign **Muzzle Flash** on `ShipTurret`. The effect faces local +Z and
+follows the firing barrel through recoil. Point defence uses 70% scale and double playback speed.
+The `TurretFlash` component drives the plasma pulse and a short, shadowless point light. Edit **Duration**,
+**Detail Distance** and **Light Distance** on each flash prefab. The default limits are 150 m for the plasma
+and 60 m for the light. The particle flash and streaks continue to **Cull Distance**.
+The matching flash material controls core colour, gas, afterglow, cross vents and intensity.
+
 Use **Exhaust Prefab** to select a particle system per hull. The `Vigil Exhaust` and `Umbra Exhaust` variants in
 `Content/Effects` set the emission shape, colors and size over lifetime. Leave the field empty to use the scene's
 `EngineExhaust`. Increase **Exhaust Scale** for large nozzles.
@@ -217,8 +232,9 @@ both the flow and the heat shimmer. Use a tileable RGB texture with sRGB off, Re
 Both shaders share a single background capture per camera in the Built-in pipeline.
 The volume fades out at **Detail Distance** (150 m by default). Particles continue to **Cull Distance**.
 
-Edit the prefabs directly to change the look. **Tools > SpaceAI2 > Build Effect Prefabs** regenerates the muzzle
-flash, hits, exhaust, missile flame, trail material and the shield material if missing (overwriting edits to them); the explosion prefabs are hand-tuned and are never rebuilt.
+Edit the prefabs directly to change the look. **Tools > SpaceAI2 > Build Effect Prefabs** regenerates the default
+muzzle flash, hits, exhaust, missile flame and trail material. It creates the shield material if missing.
+The corvette muzzle flashes and explosion prefabs are hand-tuned and are never rebuilt.
 `CombatEffects` is part of the `SpaceAI Systems` prefab; the Create Ship wizard adds it to any scene with weapons.
 
 ## Prefabs and demo scenes

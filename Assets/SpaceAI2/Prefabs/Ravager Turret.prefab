@@ -586,6 +586,7 @@ MonoBehaviour:
   - {fileID: 695387888845307536}
   recoilDistance: 0.235
   returnTime: 0.19
+  muzzleFlash: {fileID: 681325120133877903, guid: e3247058718fc8540b4e6f86e2af173c, type: 3}
 --- !u!1 &3576797926002154283
 GameObject:
   m_ObjectHideFlags: 0
