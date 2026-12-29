@@ -269,7 +269,7 @@ barrels. All levels share one set of base color, normal and mask maps per model.
 
 | Model | LOD0 | LOD1 | LOD2 | Maps |
 |---|---:|---:|---:|---:|
-| Bastion hull | 77,248 | 19,500 | 6,200 | 4K |
+| Bastion hull | 87,008 | 19,500 | 6,200 | 4K |
 | Reaver hull | 64,560 | 19,500 | 6,200 | 4K |
 | Sentinel turret | 13,166 | 2,814 | 798 | 2K |
 | Ravager turret | 14,424 | 2,778 | 816 | 2K |
