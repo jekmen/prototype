@@ -11,6 +11,7 @@ namespace SpaceAI2
         public Vector3 Position;
         public Vector3 Forward;
         public Vector3 Velocity;
+        public Vector3 Acceleration;
         public float Radius;
         public bool Active;
     }
@@ -161,6 +162,7 @@ namespace SpaceAI2
             snapshot.Position = t.position;
             snapshot.Forward = t.forward;
             snapshot.Velocity = Motor.Velocity;
+            snapshot.Acceleration = Motor.Acceleration;
             snapshot.Radius = Radius;
             snapshot.Active = isActiveAndEnabled;
         }
@@ -178,23 +180,27 @@ namespace SpaceAI2
         /// </summary>
         public void ReceiveHit(in HitInfo hit)
         {
+            // ShipHealth consumes the shield portion once, when it receives the routed hit.
+            if (Health != null && !Health.IsAlive) return;
+            float shield = Health != null ? Mathf.Min(Health.Shield, hit.Damage) : 0f;
+            float penetrating = hit.Damage - shield;
             HitInfo routed = hit;
             Subsystem struck = null;
-            if (hit.Collider != null && !subsystemColliders.TryGetValue(hit.Collider.GetInstanceID(), out struck) && hit.Direction != Vector3.zero)
+            if (penetrating > 0f && hit.Collider != null && !subsystemColliders.TryGetValue(hit.Collider.GetInstanceID(), out struck) && hit.Direction != Vector3.zero)
                 struck = BuriedSubsystem(hit);
             if (struck != null && !struck.IsDestroyed)
             {
                 routed.Subsystem = struck;
-                routed.Damage = struck.Absorb(hit, hit.Damage);
+                routed.Damage = shield + struck.Absorb(hit, penetrating);
             }
-            else if (hit.BlastRadius > 0f)
+            else if (penetrating > 0f && hit.BlastRadius > 0f)
             {
                 foreach (Subsystem subsystem in subsystems)
                 {
                     if (subsystem.IsDestroyed) continue;
                     float distance = Vector3.Distance(subsystem.AimPoint, hit.Point);
                     if (distance > hit.BlastRadius) continue;
-                    subsystem.Absorb(hit, hit.Damage * (1f - distance / hit.BlastRadius));
+                    subsystem.Absorb(hit, penetrating * (1f - distance / hit.BlastRadius));
                 }
             }
             if (hit.Damage > 0f) Factions.ReportAttack(this, hit.Source);
@@ -277,9 +283,14 @@ namespace SpaceAI2
             foreach (Subsystem subsystem in subsystems)
             {
                 foreach (Collider collider in subsystem.Colliders) subsystemColliders[collider.GetInstanceID()] = subsystem;
-                subsystem.Destroyed += (_, _) => UpdatePower();
+                if (subsystem.Kind != SubsystemKind.Engine) continue;
+                subsystem.Destroyed += OnEngineLost;
+                subsystem.Restored += OnEngineRestored;
             }
         }
+
+        private void OnEngineLost(Subsystem engine, HitInfo hit) => UpdatePower();
+        private void OnEngineRestored(Subsystem engine) => UpdatePower();
 
         // Every lost engine takes its share of thrust and turn rate; with none left the ship drifts.
         private void UpdatePower()

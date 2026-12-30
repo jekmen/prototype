@@ -49,7 +49,7 @@ SpaceAI 2 is a rewrite. Its API is not compatible with 1.x: the two can live in 
 | `ItemsStaf` (hit sounds, explosion, fire particle) | Your effects on `OnDamaged` / `OnDestroyed` |
 
 The 1.x values do not convert one to one (1.x turned by interpolation, 2.0 by rates in degrees per second), so start
-from `Profiles/Fighter` or `Profiles/Cruiser` and tune by flying the ship (make it the `Player Fighter` prefab, or set **Control** to Player).
+from `Profiles/Fighter`, `Profiles/Bastion`, `Profiles/Reaver` or `Profiles/Transport` and tune by flying the ship (make it the `Player Fighter` prefab, or set **Control** to Player).
 
 ### Weapons
 

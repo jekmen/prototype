@@ -98,10 +98,11 @@ namespace SpaceAI2
         internal float Absorb(in HitInfo hit, float damage)
         {
             if (IsDestroyed) return damage;
-            Health = Mathf.Max(0f, Health - damage);
+            float taken = Mathf.Min(damage, Health);
+            Health -= taken;
             Damaged?.Invoke(this, hit);
             if (IsDestroyed) Destroyed?.Invoke(this, hit);
-            return damage * hullShare;
+            return (damage - taken) + taken * hullShare;
         }
     }
 }

@@ -14,17 +14,17 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   Guidance: 2
   EjectSpeed: 20
-  MaxSpeed: 340
-  Acceleration: 200
+  MaxSpeed: 380
+  Acceleration: 245
   BurnTime: 6
   Drag: 0.25
   TurnDrag: 0.0006
   Lifetime: 14
-  ArmTime: 0.3
+  ArmTime: 0.22
   Navigation: 3.5
-  MaxTurnAcceleration: 300
-  GuidanceLag: 0.45
-  SeekerAngle: 60
+  MaxTurnAcceleration: 435
+  GuidanceLag: 0.21
+  SeekerAngle: 68
   FlareSusceptibility: 0.6
   LockTime: 1.5
   LockAngle: 10
@@ -38,8 +38,8 @@ MonoBehaviour:
   Salvo: 1
   SalvoSpread: 10
   Reload: 5
-  Model: {fileID: -31847467478443607, guid: a77984913fdcc51419df64ac96b81944, type: 3}
-  ModelMaterial: {fileID: 2100000, guid: 086784b534168d04490978529724136e, type: 2}
+  Model: {fileID: -3149996399109167922, guid: f20c344188224d8ca13bc51847a67bbb, type: 3}
+  ModelMaterial: {fileID: 2100000, guid: 45a15a65e330402dbf5db8430eab6aa5, type: 2}
   BodyColor: {r: 0.85, g: 0.85, b: 0.85, a: 1}
   FlameColor: {r: 0.5, g: 0.7, b: 1, a: 1}
   Length: 3.2

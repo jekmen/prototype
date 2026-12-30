@@ -66,6 +66,7 @@ namespace SpaceAI2
 
         private void OnEnable()
         {
+            acceleration = Vector3.zero;
             strafe = 0f;
             if (profile != null) body.velocity = transform.forward * profile.CruiseSpeed;
         }

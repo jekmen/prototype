@@ -7,12 +7,13 @@ namespace SpaceAI2
 {
     public class ObstacleSensing : IDisposable
     {
-        private const int ProbesPerShip = 5;
+        private const int ProbesPerShip = 2;
         private const int MaxHits = 4;
-        private const float SideProbeAngle = 30f;
+        internal const float SideProbeAngle = 30f;
 
         private readonly List<AIPilot> batch = new List<AIPilot>();
         private readonly List<ProbeSetup> setups = new List<ProbeSetup>();
+        private readonly RaycastHit[] sideHits = new RaycastHit[MaxHits];
         private NativeArray<SpherecastCommand> commands;
         private NativeArray<RaycastHit> results;
 
@@ -36,19 +37,12 @@ namespace SpaceAI2
             int count = batch.Count * ProbesPerShip;
             EnsureCapacity(count);
             var query = new QueryParameters(Mask, false, QueryTriggerInteraction.Ignore, false);
-            float sin = Mathf.Sin(SideProbeAngle * Mathf.Deg2Rad);
-            float cos = Mathf.Cos(SideProbeAngle * Mathf.Deg2Rad);
-
             for (int i = 0; i < setups.Count; i++)
             {
                 ProbeSetup s = setups[i];
                 int k = i * ProbesPerShip;
                 commands[k] = new SpherecastCommand(s.Origin, s.Radius, s.Forward, query, s.Range);
-                for (int side = 0; side < 4; side++)
-                {
-                    Vector3 direction = s.Forward * cos + s.SideDirection((ProbeSide)side) * sin;
-                    commands[k + 1 + side] = new SpherecastCommand(s.Origin, s.Radius, direction, query, s.Range);
-                }
+                commands[k + 1] = new SpherecastCommand(s.Origin, s.TurnRadius, s.TurnDirection, query, s.TurnRange);
             }
 
             SpherecastCommand.ScheduleBatch(commands.GetSubArray(0, count), results.GetSubArray(0, count * MaxHits), 8, MaxHits).Complete();
@@ -59,10 +53,22 @@ namespace SpaceAI2
                 int k = i * ProbesPerShip;
                 var reading = new ObstacleReading { Probe = s };
                 reading.Blocked = Nearest(k, registry, s.Range, out reading.Distance, out reading.Normal);
-                reading.FreeUp = FreeDistance(k + 1, registry, s.Range);
-                reading.FreeDown = FreeDistance(k + 2, registry, s.Range);
-                reading.FreeLeft = FreeDistance(k + 3, registry, s.Range);
-                reading.FreeRight = FreeDistance(k + 4, registry, s.Range);
+                // A clear tangent doesn't guarantee the inside of a banking turn is clear.
+                if (Nearest(k + 1, registry, Mathf.Min(s.TurnRange, reading.Distance), out float distance, out Vector3 normal))
+                {
+                    reading.Blocked = true;
+                    reading.Distance = distance;
+                    reading.Normal = normal;
+                }
+                if (reading.Blocked)
+                {
+                    // Only blocked paths need a choice of exit. Resolve them immediately
+                    // without a second job fence or a frame of latency.
+                    reading.FreeUp = FreeDistance(s, s.Up, registry);
+                    reading.FreeDown = FreeDistance(s, -s.Up, registry);
+                    reading.FreeLeft = FreeDistance(s, -s.Right, registry);
+                    reading.FreeRight = FreeDistance(s, s.Right, registry);
+                }
                 batch[i].ReceiveReading(reading);
             }
         }
@@ -73,8 +79,20 @@ namespace SpaceAI2
             if (results.IsCreated) results.Dispose();
         }
 
-        private float FreeDistance(int command, ShipRegistry registry, float range) =>
-            Nearest(command, registry, range, out float distance, out _) ? distance : range;
+        private float FreeDistance(in ProbeSetup probe, Vector3 side, ShipRegistry registry)
+        {
+            const float angle = SideProbeAngle * Mathf.Deg2Rad;
+            Vector3 direction = probe.Forward * Mathf.Cos(angle) + side * Mathf.Sin(angle);
+            int count = Physics.SphereCastNonAlloc(probe.Origin, probe.Radius, direction, sideHits,
+                probe.Range, Mask, QueryTriggerInteraction.Ignore);
+            float free = probe.Range;
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit hit = sideHits[i];
+                if (hit.distance < free && !registry.IsShipCollider(hit.colliderInstanceID)) free = hit.distance;
+            }
+            return free;
+        }
 
         private bool Nearest(int command, ShipRegistry registry, float range, out float distance, out Vector3 normal)
         {

@@ -622,12 +622,13 @@ namespace SpaceAI2
                 trail.shadowCastingMode = ShadowCastingMode.Off;
                 trail.receiveShadows = false;
                 trail.minVertexDistance = 2f;
+                // The shape is shared by all profiles. Set it once when growing the pool.
+                trail.widthCurve = AnimationCurve.Linear(0f, 0.4f, 1f, 1.5f);
             }
             trail.transform.position = position;
             trail.Clear();
             trail.time = trailTime;
             trail.widthMultiplier = profile.Width * 3f;
-            trail.widthCurve = AnimationCurve.Linear(0f, 0.4f, 1f, 1.5f);
             Color end = profile.TrailColor;
             end.a = 0f;
             trail.startColor = profile.TrailColor;

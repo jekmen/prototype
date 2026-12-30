@@ -240,6 +240,9 @@ MonoBehaviour:
     type: 3}
   missileFlame: {fileID: 488301046685049795, guid: 8a2d12a4e06805246beab02c4bc14020,
     type: 3}
+  breachVent: {fileID: 4066810531939020377, guid: 28c2ffd6cd3881444895bbd67536daf8, type: 3}
+  driveRupture: {fileID: 6290546808270361850, guid: 8dc936c8bd7a5b74f96df4a60b5fad87, type: 3}
+  reactorRupture: {fileID: 1876622630492581653, guid: 922af49a3b7345d4e851eee3e39f6703, type: 3}
   shieldMaterial: {fileID: 2100000, guid: 26828683c35d2ef4bbd9af0c3fbcfede, type: 2}
   cullDistance: 1500
   explosionCullDistance: 4000

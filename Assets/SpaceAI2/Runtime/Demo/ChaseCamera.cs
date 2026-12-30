@@ -20,6 +20,7 @@ namespace SpaceAI2.Demo
 
         private Quaternion smoothedRotation = Quaternion.identity;
         private Transform smoothedFor;
+        private CapitalBreakup breakup;
         private Camera view;
         private Transform boundTarget;
         private FighterCockpit seat;
@@ -48,6 +49,7 @@ namespace SpaceAI2.Demo
 
         public bool InCockpit => inCockpit && Cockpit != null && Cockpit.gameObject.activeInHierarchy;
         public bool HasInstruments => instruments != null && instruments.isActiveAndEnabled;
+        public bool StabilizeRoll { get; set; }
 
         public void SetCockpitView(bool enabled) => inCockpit = enabled;
 
@@ -99,12 +101,14 @@ namespace SpaceAI2.Demo
             if (view != null)
             {
                 view.nearClipPlane = InCockpit ? cockpitNearClip : chaseNearClip;
+                if (HasInstruments) view.nearClipPlane *= instruments.transform.localScale.z;
                 view.fieldOfView = InCockpit ? cockpitFieldOfView : chaseFieldOfView;
             }
             if (InCockpit)
             {
                 smoothedFor = null;
-                Transform eye = Cockpit;
+                // The interior prefab is fitted to the space available inside each hull.
+                Transform eye = HasInstruments ? instruments.transform : Cockpit;
                 Vector3 head = HasInstruments ? instruments.UpdateHead(Time.deltaTime) : Vector3.zero;
                 transform.SetPositionAndRotation(eye.TransformPoint(head), eye.rotation);
                 return;
@@ -113,14 +117,27 @@ namespace SpaceAI2.Demo
             if (smoothedFor != target)
             {
                 smoothedFor = target;
+                breakup = target.GetComponent<CapitalBreakup>();
                 smoothedRotation = target.rotation;
             }
 
             // Position is derived from the target every frame; smoothing world position lags by v * dt and jitters with uneven frame times.
-            smoothedRotation = Quaternion.Slerp(smoothedRotation, target.rotation, 1f - Mathf.Exp(-rotationSharpness * Time.deltaTime));
-            transform.position = target.position + smoothedRotation * offset;
+            float follow = 1f - Mathf.Exp(-rotationSharpness * Time.deltaTime);
+            if (StabilizeRoll)
+            {
+                // Transport the camera through vertical loops without a world-up singularity.
+                // A gentle restoring torque lets the fighter roll past the camera.
+                Quaternion swing = Quaternion.FromToRotation(smoothedRotation * Vector3.forward, target.forward);
+                Vector3 right = swing * (smoothedRotation * Vector3.right);
+                float tilt = -Vector3.Dot(right, target.up) * 35f * Time.deltaTime;
+                smoothedRotation = Quaternion.Slerp(Quaternion.identity, swing, follow) * smoothedRotation
+                                   * Quaternion.AngleAxis(tilt, Vector3.forward);
+            }
+            else smoothedRotation = Quaternion.Slerp(smoothedRotation, target.rotation, follow);
+            float pullback = breakup != null ? breakup.Pullback : 0f;
+            transform.position = target.position + smoothedRotation * (offset * (1f + pullback * 0.85f));
 
-            Vector3 focus = target.position + target.forward * lookAhead;
+            Vector3 focus = target.position + target.forward * (lookAhead * (1f - pullback));
             transform.rotation = Quaternion.LookRotation(focus - transform.position, smoothedRotation * Vector3.up);
         }
     }

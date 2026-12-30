@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 
@@ -25,11 +26,16 @@ namespace SpaceAI2.Demo
         private int switches;
         private int shots;
         private int hits;
+        private int obstacleContacts;
+        private readonly HashSet<SpaceShip> fighters = new HashSet<SpaceShip>();
         private float longestBehavior;
         private string longestBehaviorName = "-";
         private float longestDryChase;
         private GUIStyle style;
-        private readonly StringBuilder text = new StringBuilder();
+        private readonly StringBuilder text = new StringBuilder(800);
+        private const float RefreshInterval = 0.2f;
+        private string readout;
+        private float refreshAt;
         private Pose[] capitalPoses;
 
         public void Setup(CombatBrain[] shipBrains, Transform[] teamSpawns, ChaseCamera cameraRig, FlightHud flightHud)
@@ -46,12 +52,11 @@ namespace SpaceAI2.Demo
             {
                 brain.BehaviorChanged += OnBehaviorChanged;
                 brain.GetComponent<ShipHealth>().Destroyed += OnDestroyed;
-                brain.GetComponent<ShipGun>().Fired += _ => shots++;
-                brain.Ship.Hit += hit =>
-                {
-                    if (hit.Source != null) hits++;
-                };
+                fighters.Add(brain.Ship);
+                brain.GetComponent<ShipGun>().Fired += OnFired;
+                brain.Ship.Collided += OnCollision;
             }
+            ProjectileSystem.Instance.Impact += OnImpact;
             if (player != null) player.GetComponent<ShipHealth>().Destroyed += OnDestroyed;
             capitalPoses = new Pose[capitalShips.Length];
             for (int i = 0; i < capitalShips.Length; i++)
@@ -59,6 +64,7 @@ namespace SpaceAI2.Demo
                 capitalPoses[i] = new Pose(capitalShips[i].transform.position, capitalShips[i].transform.rotation);
                 capitalShips[i].Health.Destroyed += OnDestroyed;
             }
+            chaseCamera.StabilizeRoll = player == null;
             ShowView(0);
         }
 
@@ -67,12 +73,29 @@ namespace SpaceAI2.Demo
             foreach (CombatBrain brain in brains)
             {
                 if (brain == null) continue;
+                brain.GetComponent<ShipGun>().Fired -= OnFired;
+                brain.Ship.Collided -= OnCollision;
                 brain.BehaviorChanged -= OnBehaviorChanged;
                 brain.GetComponent<ShipHealth>().Destroyed -= OnDestroyed;
             }
+            if (ProjectileSystem.TryGet(out ProjectileSystem system)) system.Impact -= OnImpact;
             if (player != null) player.GetComponent<ShipHealth>().Destroyed -= OnDestroyed;
             foreach (SpaceShip capital in capitalShips)
                 if (capital != null) capital.Health.Destroyed -= OnDestroyed;
+        }
+
+        private void OnFired(ShipGun gun) => shots++;
+
+        private void OnImpact(HitInfo hit)
+        {
+            // The shot counter only includes guns on the demo fighters.
+            if (hit.Weapon != null && hit.Ship != null && fighters.Contains(hit.Source) && hit.Source.IsEnemy(hit.Ship))
+                hits++;
+        }
+
+        private void OnCollision(SpaceShip ship, Collision collision)
+        {
+            if (collision.rigidbody == null) obstacleContacts++;
         }
 
         private void OnBehaviorChanged(CombatBrain brain, CombatBehavior from, CombatBehavior to)
@@ -91,7 +114,7 @@ namespace SpaceAI2.Demo
             yield return new WaitForSeconds(respawnDelay);
             var ship = health.GetComponent<SpaceShip>();
             Transform spawn = spawns[Mathf.Clamp(ship.Team, 0, spawns.Length - 1)];
-            Vector3 position = spawn.position + Random.insideUnitSphere * spawnSpread;
+            Vector3 position;
             Quaternion rotation = spawn.rotation;
             int capital = System.Array.IndexOf(capitalShips, ship);
             if (capital >= 0)
@@ -99,6 +122,26 @@ namespace SpaceAI2.Demo
                 position = capitalPoses[capital].position;
                 rotation = capitalPoses[capital].rotation;
                 ship.RestoreSubsystems();
+            }
+            else
+            {
+                // Spawn clear of other ships and leave room for the first turn at cruise speed.
+                float radius = ship.Radius * 3f;
+                Vector3 ahead = rotation * Vector3.forward * ship.Motor.Profile.CruiseSpeed;
+                int attempts = 0;
+                float spread = spawnSpread;
+                do
+                {
+                    if (++attempts > 12)
+                    {
+                        // A blocked spawn point (even with zero spread) must not trap a dead ship forever.
+                        yield return new WaitForSeconds(0.25f);
+                        spread += radius * 2f;
+                        attempts = 1;
+                    }
+                    position = spawn.position + Random.insideUnitSphere * spread;
+                } while (Physics.CheckCapsule(position, position + ahead, radius, Physics.DefaultRaycastLayers,
+                             QueryTriggerInteraction.Ignore));
             }
 
             health.Restore();
@@ -183,11 +226,14 @@ namespace SpaceAI2.Demo
                 manualPilot.enabled = true;
                 chaseCamera.SetCockpitView(true);
             }
+            readout = null;
+            chaseCamera.StabilizeRoll = manualPilot == null;
             hud.Bind(ship.Motor, manualPilot);
         }
 
         private void ShowView(int index)
         {
+            readout = null;
             view = index;
             if (player != null)
             {
@@ -202,10 +248,12 @@ namespace SpaceAI2.Demo
 
         private void ResetStats()
         {
+            readout = null;
             elapsed = 0f;
             switches = 0;
             shots = 0;
             hits = 0;
+            obstacleContacts = 0;
             kills[0] = kills[1] = 0;
             longestBehavior = 0f;
             longestBehaviorName = "-";
@@ -214,8 +262,20 @@ namespace SpaceAI2.Demo
 
         private void OnGUI()
         {
-            if (chaseCamera != null && chaseCamera.HasInstruments) return;
+            if (Event.current.type != EventType.Repaint || (chaseCamera != null && chaseCamera.HasInstruments)) return;
             style ??= new GUIStyle(GUI.skin.label) { fontSize = 16 };
+            bool watching = player == null && manualPilot == null;
+            if (readout == null || Time.unscaledTime >= refreshAt)
+            {
+                readout = FormatReadout(watching);
+                refreshAt = Time.unscaledTime + RefreshInterval;
+            }
+            Rect area = watching ? new Rect(16, Screen.height - 150, 1400, 140) : new Rect(16, Screen.height - 70, 1400, 60);
+            GUI.Label(area, readout, style);
+        }
+
+        private string FormatReadout(bool watching)
+        {
             text.Clear();
             float minutes = Mathf.Max(elapsed / 60f, 0.01f);
             int total = brains.Length + (player != null ? 1 : 0);
@@ -223,18 +283,14 @@ namespace SpaceAI2.Demo
             foreach (CombatBrain brain in brains)
                 if (brain.Ship.isActiveAndEnabled) alive++;
 
-            text.Append($"Dogfight {total / 2}v{total / 2} · {elapsed:0} s · kills blue {kills[0]} / red {kills[1]} · alive {alive}\n");
-            double aiMs =SpaceAIWorld.TryGet(out SpaceAIWorld world) ? world.LastUpdateMs : 0f;
+            text.Append($"Dogfight {total / 2}v{total / 2} · {elapsed:0} s · kills blue {kills[0]} / red {kills[1]} · alive {alive} · obstacle contacts {obstacleContacts}\n");
+            double aiMs = SpaceAIWorld.TryGet(out SpaceAIWorld world) ? world.LastUpdateMs : 0f;
             int projectiles = ProjectileSystem.TryGet(out ProjectileSystem system) ? system.Count : 0;
             float accuracy = shots > 0 ? 100f * hits / shots : 0f;
-            text.Append($"AI {aiMs:0.00} ms · projectiles {projectiles} · shots/s per ship {shots / Mathf.Max(elapsed, 0.01f) / brains.Length:0.0}, accuracy {accuracy:0}% · switches/min per ship {switches / minutes / brains.Length:0.0} · " +
+            text.Append($"AI {aiMs:0.00} ms · projectiles {projectiles} · shots/s per ship {shots / Mathf.Max(elapsed, 0.01f) / brains.Length:0.0}, gun accuracy {accuracy:0}% · switches/min per ship {switches / minutes / brains.Length:0.0} · " +
                         $"longest behavior {longestBehavior:0.0} s ({longestBehaviorName}) · longest dry chase {longestDryChase:0.0} s\n");
 
-            if (player != null || manualPilot != null)
-            {
-                GUI.Label(new Rect(16, Screen.height - 70, 1400, 60), text.ToString(), style);
-                return;
-            }
+            if (!watching) return text.ToString();
 
             CombatBrain viewed = brains[view];
             CombatContext c = viewed.Context;
@@ -246,7 +302,7 @@ namespace SpaceAI2.Demo
             text.Append("Scores:");
             foreach (CombatBehavior behavior in viewed.Behaviors) text.Append($" {behavior.Name} {behavior.LastScore:0.00} ·");
             text.Append("\nTab next · Shift+Tab other team · C cockpit · F take/release controls · R reset stats");
-            GUI.Label(new Rect(16, Screen.height - 150, 1400, 140), text.ToString(), style);
+            return text.ToString();
         }
     }
 }

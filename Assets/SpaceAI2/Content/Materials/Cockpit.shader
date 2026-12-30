@@ -2,7 +2,6 @@ Shader "SpaceAI2/Cockpit"
 {
     Properties
     {
-        _MainTex ("Console", 2D) = "white" {}
         [NoScaleOffset] _Nebula ("Reflected sky", 2D) = "black" {}
         [NoScaleOffset] _CabinMask ("Seat lighting (occlusion, sky, edges)", 2D) = "white" {}
         _Coat ("Ceramic", Color) = (.67,.76,.83,1)
@@ -27,7 +26,7 @@ Shader "SpaceAI2/Cockpit"
             #include "Lighting.cginc"
             #include "AutoLight.cginc"
 
-            sampler2D _MainTex, _CabinMask, _Nebula;
+            sampler2D _CabinMask, _Nebula;
             float3 _Coat, _Stripe, _Light;
             float _Fire, _Impact;
 
@@ -82,20 +81,18 @@ Shader "SpaceAI2/Cockpit"
 
             half4 frag(Varyings i) : SV_Target
             {
-                // Surface IDs are constant per face. UV0 belongs to the inset console.
+                // The light map follows the full shell, including the back of each panel.
                 int id = (int)floor(i.uv.z + .5);
-                float2 px = i.eye.xy * (642.67 / max(.05, i.eye.z));
-                half3 mask = tex2D(_CabinMask, px / float2(2560,1280) + .5).rgb;
-                half3 console = tex2D(_MainTex, i.uv.xy).rgb;
+                half3 mask = tex2D(_CabinMask, i.uv.xy).rgb;
                 half3 n = normalize(i.normal);
+                float2 px = i.eye.xy * 1250 + i.eye.z * float2(513, 881);
                 half3 v = normalize(i.view);
                 half3 sun = mul((float3x3)unity_WorldToObject, _WorldSpaceLightPos0.xyz);
                 sun *= rsqrt(max(.0001,dot(sun,sun)));
-                float2 q = float2(abs(px.x),px.y);
+                float3 q = float3(abs(i.eye.x), i.eye.yz);
 
                 half3 paint = half3(.023,.03,.042);
                 half rough = .42, metal = .31;
-                if (id == 0) paint = console * .62;
                 if (id == 2) { paint = half3(.006,.008,.011); rough = .74; metal = 0; }
                 if (id == 3) { paint = half3(.088,.103,.131); metal = .68; rough = .32; }
                 if (id == 4) { paint = half3(.50,.55,.61); metal = .85; rough = .23; }
@@ -109,10 +106,12 @@ Shader "SpaceAI2/Cockpit"
                 if (id == 16) { paint = half3(.004,.006,.009); rough = .51; metal = .22; }
                 if (id == 17) { paint = half3(.235,.254,.293); metal = .73; rough = .21; }
 
+                if (id == 18) { paint = half3(.058,.064,.071); rough = .83; metal = 0; }
+
                 float2 weave = float2(px.x + px.y, px.x - px.y);
                 half grit = grain(px * 1.14);
                 half fibers = sin(weave.x * 1.38) * cos(weave.y * 1.11);
-                paint *= 1 + .11 * grit + (id == 14 ? .13 * fibers : 0);
+                paint *= 1 + .11 * grit + (id == 14 || id == 18 ? .18 * fibers : 0);
                 half brushed = grain(float2(px.x * .12, px.y * 1.38));
                 paint *= 1 + (.18 * brushed + .09 * grit) * metal;
                 half occlusion = saturate(mask.r * mask.r * 1.19);
@@ -130,7 +129,7 @@ Shader "SpaceAI2/Cockpit"
                 half through = saturate(.15 + sun.y + sun.z * .38);
                 half nearWindow = saturate(.38 + dot(i.eye.xy, sun.xy) * 1.6);
                 half skyFill = through * nearWindow * mask.g;
-                half3 ambient = half3(.028,.033,.055) + half3(.29,.38,.54) * mask.g;
+                half3 ambient = half3(.071,.083,.109) + half3(.38,.47,.63) * mask.g;
                 ambient += _LightColor0.rgb * (.35 + .65 * shadow) * skyFill * 1.75;
                 half3 fromSky = ambient + key * nl * (.36 + mask.g * 3.25);
                 half3 lamp = _Light * .84 + half3(.047,.094,.14);
@@ -138,7 +137,7 @@ Shader "SpaceAI2/Cockpit"
                 half kick = saturate(abs(n.x) + n.z * .15 + .18);
                 half3 lighting = fromSky + flash * kick * .86;
                 half3 fill = half3(.78,.86,1) * saturate(.18 + n.y * .92 + .28 * abs(n.x) - n.x * .22);
-                half3 c = paint * (lighting + fill * .3) * (1 - .38 * metal);
+                half3 c = paint * (lighting + fill * .37) * (1 - .38 * metal);
                 c += fill * metal * (.018 + .042 * mask.b) * (1 - rough);
                 half3 rimLight = half3(.35,.47,.71) * saturate(r.x * .49 + r.y * .72 + .27);
                 c += (environment(r,rough,lamp) * (.8 + skyFill * 3) + key * gloss * 3.2 + rimLight * .32) * fresnel;
@@ -149,19 +148,21 @@ Shader "SpaceAI2/Cockpit"
                 half3 reflection = tex2D(_Nebula, skyUV).rgb;
                 c += min(reflection, .3) * (3.4 * fresnel + .31 * metal);
                 c *= .06 + .94 * occlusion;
-                half spill = pool(q-float2(190,-320),float2(196,123)) * .38;
-                spill += pool(q-float2(694,-342),float2(114,70)) * .64;
-                spill += pool(q-float2(10,435),float2(153,39)) * .49;
-                spill += pool(q-float2(34,-180),float2(96,26)) * .71;
+                half spill = pool(q.xy - float2(.18,-.32),float2(.21,.125)) * .39;
+                spill += pool(q.xy - float2(.42,-.22),float2(.088,.063)) * .64;
+                spill += pool(q.xy - float2(.01,.32),float2(.11,.034)) * .46;
+                spill += pool(q.xy - float2(.03,-.18),float2(.09,.029)) * .69;
+                spill *= smoothstep(.08,.38,q.z);
+                spill += pool(q.yz - float2(-.44,.14),float2(.14,.37)) * smoothstep(.19,.42,q.x) * .46;
                 c += lamp * spill * (.005 + .019 * metal + .16 * (1-facing)) * (.06 + occlusion);
                 c += (flash * .17 + lamp * .013) * (1-facing) * occlusion;
-                c += flash * (.008 + .04 * mask.b) * smoothstep(328,770,q.x);
+                c += flash * (.008 + .04 * mask.b) * smoothstep(.19,.51,q.x);
 
                 if (id == 12)
                 {
-                    half margin = pool(q-float2(0,-316),float2(112,91));
+                    half margin = pool(q.xy - float2(0,-.32),float2(.11,.09));
                     half band = saturate(1 - abs(r.y - r.x * .49 - .23) * 4);
-                    half top = smoothstep(-420,-184,px.y);
+                    half top = smoothstep(-.42,-.18,q.y);
                     c = half3(.001,.002,.004) + lamp * (.002 + .011 * margin);
                     c += half3(.56,.78,1) * (.008 * band * band + top * top * .004);
                     c += flash * (.009 + .019 * band) + lamp * mask.b * .017;

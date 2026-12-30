@@ -21,6 +21,18 @@ namespace SpaceAI2
         [Tooltip("Share of the stick the pilot dares to use. Lower means wider turns, so better pilots win turn fights.")]
         [Range(0.3f, 1f)] public float TurnSkill = 0.85f;
 
+        [Tooltip("Throttle in a fighting turn. Higher values carry more energy through a pass and into the next attack.")]
+        [Range(-1f, 1f)] public float CombatThrottle = 0.25f;
+
+        [Tooltip("Can reverse through a half-roll and descending half-loop after a close head-on pass.")]
+        public bool UseSplitS;
+
+        [Tooltip("Can reverse with a climbing half-loop followed by a half-roll.")]
+        public bool UseImmelmann;
+
+        [Tooltip("Minimum time between defensive barrel rolls, in seconds. Zero disables them.")]
+        [Min(0f)] public float BarrelRollCooldown;
+
         [Header("Decisions")]
         [Tooltip("Seconds between behavior decisions.")]
         [Min(0.02f)] public float ReactionTime = 0.3f;

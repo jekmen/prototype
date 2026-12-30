@@ -129,7 +129,8 @@ namespace SpaceAI2
             behaviors = new CombatBehavior[]
             {
                 new PatrolBehavior(), new InterceptBehavior(), new PursuitBehavior(), new OvershootBehavior(),
-                new DefendBehavior(), new ExtendBehavior(), new HeadOnBehavior(), new MergeBehavior(), new FormationBehavior(),
+                new DefendBehavior(), new ExtendBehavior(), new HeadOnBehavior(), new MergeBehavior(), new SplitSBehavior(),
+                new ImmelmannBehavior(), new BarrelRollBehavior(), new FormationBehavior(),
                 new MissileEvadeBehavior(), new AttackRunBehavior(), new OrderBehavior(), new FleeBehavior()
             };
             launcher = GetComponent<MissileLauncher>();
@@ -148,6 +149,9 @@ namespace SpaceAI2
             context.Subsystem = null;
             context.Threat = null;
             context.Danger = null;
+            context.MergeTarget = null;
+            context.LastMerge = float.NegativeInfinity;
+            context.ManeuverReadyAt = 0f;
             context.HasMissile = false;
             context.TimeSinceFiringChance = 0f;
             lastAttacker = null;
@@ -221,7 +225,7 @@ namespace SpaceAI2
 
             UpdateOrder();
             decisionTimer -= dt;
-            bool decide = decisionTimer <= 0f || current == null || lost || newMissile;
+            bool decide = decisionTimer <= 0f || current == null || current.Finished || lost || newMissile;
             if (decide)
             {
                 using var senseScope = DecideMarker.Auto();
@@ -303,6 +307,11 @@ namespace SpaceAI2
             float bestScore = float.MinValue;
             foreach (CombatBehavior behavior in behaviors)
             {
+                if (behavior == current && behavior.Finished)
+                {
+                    behavior.LastScore = 0f;
+                    continue;
+                }
                 float score = behavior.Score(context);
                 if (behavior == current)
                 {
@@ -318,7 +327,7 @@ namespace SpaceAI2
             }
 
             if (best == current) return;
-            bool committed = current != null && context.TimeInBehavior < profile.MinCommitTime && !best.Urgent;
+            bool committed = current != null && !current.Finished && context.TimeInBehavior < profile.MinCommitTime && !best.Urgent;
             if (!committed) Switch(best);
         }
 

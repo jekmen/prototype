@@ -19,6 +19,7 @@ namespace SpaceAI2
         private struct Intent
         {
             public Vector3 Direction;
+            public float? RollError;
             public float Throttle;
             public bool Boost;
         }
@@ -29,11 +30,13 @@ namespace SpaceAI2
         [Header("Steering")]
         [Tooltip("Stick deflection per radian of error.")]
         [SerializeField, Min(0.1f)] private float steerGain = 2.5f;
+        [Tooltip("Time constant in seconds for blending flight commands. Zero follows the requested stick directly.")]
+        [SerializeField, Min(0f)] private float stickResponse;
         [Tooltip("How far ahead the pilot anticipates its own rotation, in multiples of the ship's turn response.")]
         [SerializeField, Min(0f)] private float anticipation = 0.4f;
         [Tooltip("Angle off the nose where the pilot starts rolling into the turn.")]
         [SerializeField, Range(0f, 90f)] private float bankTurnStart = 10f;
-        [Tooltip("Angle off the nose where the pilot turns purely by roll and pull.")]
+        [Tooltip("Angle off the nose where the pilot banks fully into the turn.")]
         [SerializeField, Range(0f, 180f)] private float bankTurnFull = 40f;
         [SerializeField, Min(0f)] private float levelGain = 0.6f;
 
@@ -60,7 +63,7 @@ namespace SpaceAI2
         [SerializeField, Min(0.1f)] private float lookAheadTime = 2.5f;
         [Tooltip("Probe radius in multiples of the ship radius.")]
         [SerializeField, Min(1f)] private float clearance = 1.5f;
-        [Tooltip("Below this time to impact the pilot brakes hard instead of choosing a stylish maneuver.")]
+        [Tooltip("Below this time to impact the pilot brakes and uses lateral thrust.")]
         [SerializeField, Min(0.05f)] private float emergencyTime = 0.8f;
         [SerializeField, Range(0f, 1f)] private float maneuverRandomness = 0.3f;
         [SerializeField, Min(0f)] private float minManeuverTime = 0.5f;
@@ -75,14 +78,12 @@ namespace SpaceAI2
         [SerializeField, Range(0.1f, 1f)] private float fireRange = 0.9f;
         [SerializeField] private bool checkFriendlyFire = true;
 
-        private const float RollFlipZone = 150f * Mathf.Deg2Rad;
         private const float EscapeAlignedAngle = 15f;
 
         private readonly AvoidanceManeuver avoidance = new AvoidanceManeuver();
         private readonly List<SpaceShip> scratch = new List<SpaceShip>();
         private const int TrafficInterval = 3;
-        private float trafficAhead;
-        private Vector3 trafficPush;
+        private TrafficAvoidance traffic;
         private int trafficFrame = -100;
         private int trafficPhase;
         private ObstacleReading lastReading;
@@ -96,7 +97,8 @@ namespace SpaceAI2
 
         private IPilotBrain brain;
         private float noiseSeed;
-        private float rollSign = 1f;
+        private PilotSteering steering;
+        private float CombatThrottle => profile != null ? profile.CombatThrottle : 0f;
         private Order order;
         private Transform destination;
         private SpaceShip target;
@@ -189,6 +191,14 @@ namespace SpaceAI2
             target = null;
         }
 
+        internal bool CanManeuver => !avoidance.Active && !traffic.Separating;
+
+        internal void Roll(Vector3 direction, float degreesRemaining, float throttle)
+        {
+            Direct(direction, throttle);
+            direct.RollError = degreesRemaining * Mathf.Deg2Rad;
+        }
+
         public void Stop()
         {
             order = Order.None;
@@ -213,6 +223,11 @@ namespace SpaceAI2
         private void OnDisable()
         {
             if (SpaceAIWorld.TryGet(out SpaceAIWorld world)) world.Remove(this);
+            avoidance.End();
+            lastReading = default;
+            trafficFrame = -100;
+            traffic = default;
+            steering = default;
             motor.Input = default;
             if (gun != null) gun.Trigger = false;
         }
@@ -245,36 +260,35 @@ namespace SpaceAI2
                     break;
             }
 
-            ShipInput input = Steer(AvoidTraffic(intent.Direction));
-            input.Throttle = intent.Throttle;
-            input.Boost = intent.Boost && MaxThrottle >= 1f;
-            input.Throttle = Mathf.Min(input.Throttle, MaxThrottle);
-            if (profile != null && profile.TurnSkill < 1f)
-            {
-                float limit = profile.TurnSkill;
-                input.Pitch = Mathf.Clamp(input.Pitch, -limit, limit);
-                input.Yaw = Mathf.Clamp(input.Yaw, -limit, limit);
-                input.Roll = Mathf.Clamp(input.Roll, -limit, limit);
-            }
-
             if (avoidance.Active)
             {
                 avoidance.Elapsed += dt;
-                bool done = avoidance.Elapsed >= minManeuverTime && avoidance.ClearReadings >= 2;
-                if (done || avoidance.Elapsed >= maxManeuverTime || !avoidObstacles) avoidance.End();
-                else
-                {
-                    input = avoidance.Shape(Steer(AvoidTraffic(avoidance.Escape)));
-                    // Escapes set the throttle outright; steering alone cannot clear a friendly braking or dodging
-                    // the same rock right ahead, so back off too. Outside escapes this would only stall chases.
-                    if (trafficAhead > 0.3f)
-                    {
-                        input.Throttle = Mathf.Min(input.Throttle, 1f - trafficAhead * 2f);
-                        input.Boost = false;
-                    }
-                }
+                bool clear = avoidance.Elapsed >= minManeuverTime && avoidance.ClearReadings >= 2;
+                if (clear || !avoidObstacles || (avoidance.Elapsed >= maxManeuverTime && !lastReading.Blocked))
+                    avoidance.End();
             }
 
+            Vector3 desired = avoidance.Active ? avoidance.Escape : intent.Direction;
+            Vector3 course = AvoidTraffic(desired);
+            float? rollError = CanManeuver ? intent.RollError : null;
+            float limit = avoidance.Active || profile == null ? 1f : profile.TurnSkill;
+
+            // Anticipate both the pilot's stick and the motor response. Braking
+            // and lateral thrust in an emergency must take effect on this tick.
+            float response = avoidance.Braking ? 0f :
+                avoidance.Active || traffic.Separating ? stickResponse * 0.4f : stickResponse;
+            float lead = motor.Profile.TurnResponse * anticipation + response * 0.5f;
+            ShipInput input = steering.Aim(motor, course, rollError, steerGain, lead, bankTurnStart, bankTurnFull, levelGain, limit);
+            if (avoidance.Active) input = avoidance.Shape(input, CombatThrottle);
+            else
+            {
+                input.Throttle = intent.Throttle;
+                input.Boost = intent.Boost && MaxThrottle >= 1f;
+            }
+
+            traffic.Apply(ref input, transform.right, avoidance.Active);
+            input = PilotSteering.Blend(motor.Input, input, response, dt);
+            input.Throttle = Mathf.Min(input.Throttle, MaxThrottle);
             UpdateTrigger();
             motor.Input = input;
         }
@@ -290,14 +304,27 @@ namespace SpaceAI2
             if (up.sqrMagnitude < 0.0001f) up = Vector3.ProjectOnPlane(-transform.forward, forward);
             up.Normalize();
 
+            // Project the flight path through the next part of the turn. Velocity still
+            // trails the nose, which itself keeps rotating during the motor response.
+            Rigidbody body = motor.Body;
+            Vector3 nose = body.rotation * Vector3.forward;
+            Vector3 slew = Vector3.Cross(body.angularVelocity, nose);
+            Vector3 chord = Vector3.Lerp(forward, nose, 0.7f) + slew * 0.18f;
+            float radius = ship.Radius * clearance;
+            float range = speed * lookAheadTime + motor.Profile.TurnRadius(speed) * 1.5f;
+            float turnRange = Mathf.Min(range, speed * 0.85f);
+
             setup = new ProbeSetup
             {
-                Origin = transform.position,
+                Origin = body.position,
                 Forward = forward,
                 Up = up,
                 Right = Vector3.Cross(up, forward),
-                Radius = ship.Radius * clearance,
-                Range = speed * lookAheadTime + motor.Profile.TurnRadius(speed) * 1.5f
+                TurnDirection = chord.sqrMagnitude > 0.001f ? chord.normalized : forward,
+                TurnRange = turnRange,
+                TurnRadius = radius + turnRange * Mathf.Min(0.13f, slew.magnitude * 0.06f),
+                Radius = radius,
+                Range = range
             };
             return true;
         }
@@ -323,7 +350,7 @@ namespace SpaceAI2
             bool urgent = reading.Distance / Mathf.Max(speed, 1f) < emergencyTime;
             bool escalate = urgent && avoidance.Kind != ManeuverKind.EmergencyBrake && avoidance.Kind != ManeuverKind.Reverse;
             bool exhausted = Vector3.Angle(reading.Probe.Forward, avoidance.Escape) < EscapeAlignedAngle;
-            if (escalate || exhausted) StartManeuver(reading, speed);
+            if (escalate || exhausted || avoidance.Elapsed >= maxManeuverTime) StartManeuver(reading, speed);
         }
 
         private void StartManeuver(in ObstacleReading reading, float speed)
@@ -365,7 +392,8 @@ namespace SpaceAI2
             return new Intent
             {
                 Direction = AimPoint - transform.position,
-                Throttle = (distance - pursuitRange) / rangeTolerance + closing / 20f,
+                // Project the separation through the braking response, in metres.
+                Throttle = Mathf.Max(CombatThrottle - 0.65f, (distance + closing * 0.65f - pursuitRange) / rangeTolerance),
                 Boost = distance > boostDistance && Vector3.Angle(transform.forward, toTarget) < 20f
             };
         }
@@ -387,51 +415,14 @@ namespace SpaceAI2
 
         private Vector3 AvoidTraffic(Vector3 direction)
         {
-            // Predictions look 1.5 s ahead, so refreshing them every few frames changes nothing visible.
+            // Stagger the neighbour queries across pilots, refreshing immediately after a respawn.
             int frame = Time.frameCount;
-            if (frame != trafficFrame && ((frame + trafficPhase) % TrafficInterval == 0 || frame - trafficFrame > TrafficInterval))
+            if ((frame + trafficPhase) % TrafficInterval == 0 || frame - trafficFrame > TrafficInterval)
             {
                 trafficFrame = frame;
-                UpdateTraffic();
+                traffic.Scan(ship, SpaceAIWorld.Instance.Registry, trafficTime, trafficClearance, scratch);
             }
-            if (trafficPush.sqrMagnitude < 0.0001f) return direction;
-            return direction.normalized + trafficPush * 2f;
-        }
-
-        private void UpdateTraffic()
-        {
-            trafficAhead = 0f;
-            trafficPush = Vector3.zero;
-            if (trafficTime <= 0f || !SpaceAIWorld.TryGet(out SpaceAIWorld world)) return;
-            Vector3 position = transform.position;
-            Vector3 velocity = motor.Velocity;
-            Vector3 forward = transform.forward;
-            float radius = ship.Radius;
-            world.Registry.Query(position, motor.Speed * trafficTime * 2f + 50f, scratch);
-
-            Vector3 push = Vector3.zero;
-            foreach (SpaceShip other in scratch)
-            {
-                if (ReferenceEquals(other, ship)) continue;
-                ref readonly ShipSnapshot state = ref other.Snapshot;
-                Vector3 offset = state.Position - position;
-                Vector3 relative = state.Velocity - velocity;
-                float relativeSq = relative.sqrMagnitude;
-                if (relativeSq < 1f) continue;
-
-                float time = -Vector3.Dot(offset, relative) / relativeSq;
-                if (time < 0f || time > trafficTime) continue;
-                Vector3 miss = offset + relative * time;
-                float safe = (radius + state.Radius) * trafficClearance;
-                float missDistance = miss.magnitude;
-                if (missDistance >= safe) continue;
-
-                Vector3 away = missDistance > 0.01f ? -miss / missDistance : transform.up;
-                float urgency = (1f - missDistance / safe) * (1f - time / trafficTime);
-                push += away * urgency;
-                if (ship.IsAlly(other) && Vector3.Dot(offset, forward) > 0f) trafficAhead = Mathf.Max(trafficAhead, urgency);
-            }
-            trafficPush = push;
+            return traffic.Course(direction, avoidance.Active);
         }
 
         private void UpdateFiringSolution()
@@ -444,19 +435,21 @@ namespace SpaceAI2
             gun.ConvergeDistance = 0f;
             if (!IsValid(fireTarget) || !ship.IsEnemy(fireTarget)) return;
 
-            Vector3 toTarget = FirePoint(out _) - transform.position;
+            Vector3 aim = AimsAtSubsystem ? FireSubsystem.AimPoint : fireTarget.Motor.Body.position;
+            Vector3 toTarget = aim - motor.Body.position;
             float distance = toTarget.magnitude;
             if (distance > weapon.Range * 1.5f) return;
 
             Vector3 direction;
             float time;
+            float convergence = distance;
             if (weapon.IsInstant)
             {
                 direction = toTarget / Mathf.Max(distance, 0.001f);
                 time = 0f;
             }
-            else if (!Ballistics.Intercept(toTarget, fireTarget.Velocity - motor.Velocity, fireTarget.Motor.Acceleration,
-                         weapon.MuzzleSpeed, out direction, out time))
+            else if (!Ballistics.InterceptShip(toTarget, gun.MuzzleOffset, motor.Velocity, fireTarget.Motor,
+                         weapon.MuzzleSpeed, out direction, out time, out convergence))
             {
                 return;
             }
@@ -466,7 +459,7 @@ namespace SpaceAI2
             HasFiringSolution = true;
             GunAimAngle = Vector3.Angle(transform.forward, solutionDirection);
             gun.AimDirection = solutionDirection;
-            gun.ConvergeDistance = weapon.IsInstant ? distance : weapon.MuzzleSpeed * time;
+            gun.ConvergeDistance = convergence;
             gun.FuseTime = weapon.Kind == WeaponKind.Flak ? time : 0f;
         }
 
@@ -540,41 +533,6 @@ namespace SpaceAI2
             float pitch = (Mathf.PerlinNoise(t, noiseSeed) * 2f - 1f) * error;
             return Quaternion.AngleAxis(yaw, transform.up) * Quaternion.AngleAxis(pitch, transform.right) * direction;
         }
-
-        private ShipInput Steer(Vector3 direction)
-        {
-            if (direction.sqrMagnitude < 0.0001f) direction = transform.forward;
-            Vector3 local = transform.InverseTransformDirection(direction.normalized);
-            float angleOff = Mathf.Acos(Mathf.Clamp(local.z, -1f, 1f));
-            float bank = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(bankTurnStart, bankTurnFull, angleOff * Mathf.Rad2Deg));
-
-            float pitchError = Mathf.Atan2(local.y, local.z);
-            float yawError = Mathf.Atan2(local.x, local.z);
-            float rollError = StableRollError(Mathf.Atan2(local.x, local.y));
-            float pull = Mathf.Clamp01(Mathf.Cos(rollError)) * angleOff;
-
-            ShipProfile shipProfile = motor.Profile;
-            Vector3 turn = motor.NormalizedTurn;
-            Vector3 rates = new Vector3(turn.x * shipProfile.PitchRate, turn.y * shipProfile.YawRate, turn.z * shipProfile.RollRate) * Mathf.Deg2Rad;
-            float lead = shipProfile.TurnResponse * anticipation;
-
-            return new ShipInput
-            {
-                Pitch = steerGain * (Mathf.Lerp(pitchError, pull, bank) - rates.x * lead),
-                Yaw = steerGain * (yawError * (1f - bank) - rates.y * lead),
-                Roll = Mathf.Lerp(levelGain * RollToLevel(), steerGain * rollError, bank) - steerGain * rates.z * lead
-            };
-        }
-
-        private float StableRollError(float rollError)
-        {
-            if (Mathf.Abs(rollError) > RollFlipZone) return rollSign * Mathf.Abs(rollError);
-            rollSign = rollError >= 0f ? 1f : -1f;
-            return rollError;
-        }
-
-        private float RollToLevel() =>
-            Mathf.Atan2(Vector3.Dot(transform.right, Vector3.up), Vector3.Dot(transform.up, Vector3.up));
 
         private void OnDrawGizmosSelected()
         {

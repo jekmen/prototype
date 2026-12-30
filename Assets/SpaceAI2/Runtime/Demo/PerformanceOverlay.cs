@@ -84,12 +84,13 @@ namespace SpaceAI2.Demo
             sumAi = sumProjectiles = sumMissiles = sumScripts = sumPhysics = sumFrame = peak = 0.0;
             frames = 0;
             window = 0f;
+            if (show) FormatReadout();
         }
 
-        private void OnGUI()
+        private string readout;
+
+        private void FormatReadout()
         {
-            if (!show || (hud != null && hud.InstrumentView)) return;
-            style ??= new GUIStyle(GUI.skin.label) { fontSize = 16 };
             int ships = SpaceAIWorld.TryGet(out SpaceAIWorld world) ? world.PilotCount : 0;
             int shots = ProjectileSystem.TryGet(out ProjectileSystem projectiles) ? projectiles.Count : 0;
             int missiles = MissileSystem.TryGet(out MissileSystem system) ? system.Count : 0;
@@ -97,9 +98,17 @@ namespace SpaceAI2.Demo
             text.Append($"Pilots {ships} · projectiles {shots} · missiles {missiles} · origin offset {SpaceAI.OriginOffset.magnitude / 1000f:0.0} km\n");
             text.Append($"SpaceAI {AssetMs:0.00} ms/frame (peak {PeakMs:0.00}): AI {AiMs:0.00} · projectiles {ProjectilesMs:0.00} · missiles {MissilesMs:0.00}\n");
             text.Append($"All scripts {ScriptsMs:0.00} ms · physics {PhysicsMs:0.00} ms · frame {FrameMs:0.0} ms");
+            readout = text.ToString();
+        }
+
+        private void OnGUI()
+        {
+            if (Event.current.type != EventType.Repaint || !show || (hud != null && hud.InstrumentView)) return;
+            style ??= new GUIStyle(GUI.skin.label) { fontSize = 16 };
+            if (readout == null) FormatReadout();
             Rect rect = area;
             if (hud != null && hud.Visible && rect.y < FlightHud.TextHeight) rect.y += FlightHud.TextHeight;
-            GUI.Label(rect, text.ToString(), style);
+            GUI.Label(rect, readout, style);
         }
     }
 }

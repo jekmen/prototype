@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -17,6 +18,9 @@ namespace SpaceAI2
         [SerializeField] private ParticleSystem surfaceHit;
         [SerializeField] private ParticleSystem shipExplosion;
         [SerializeField] private ParticleSystem missileExplosion;
+        [SerializeField] private ParticleSystem breachVent;
+        [SerializeField] private ParticleSystem driveRupture;
+        [SerializeField] private ParticleSystem reactorRupture;
         [Tooltip("Attached to every ship nozzle by ShipEffects.")]
         [SerializeField] private ParticleSystem engineExhaust;
         [Tooltip("Follows each missile and torpedo while its motor burns, scaled by the profile's width.")]
@@ -30,6 +34,8 @@ namespace SpaceAI2
         [SerializeField, Min(10f)] private float explosionCullDistance = 4000f;
         [Tooltip("Most copies of one effect alive at once; the oldest is reused past this.")]
         [SerializeField, Min(1)] private int maxPerEffect = 48;
+        [Tooltip("Idle copies of each explosion prefab to prepare at scene start, one per frame.")]
+        [SerializeField, Min(0)] private int prewarmExplosions = 6;
 
         private static CombatEffects instance;
 
@@ -43,6 +49,9 @@ namespace SpaceAI2
         private Transform view;
 
         public ParticleSystem EngineExhaust => engineExhaust;
+        public ParticleSystem BreachVent { get => breachVent; set => breachVent = value; }
+        public ParticleSystem DriveRupture { get => driveRupture; set => driveRupture = value; }
+        public ParticleSystem ReactorRupture { get => reactorRupture; set => reactorRupture = value; }
 
         public Material ShieldMaterial
         {
@@ -122,7 +131,40 @@ namespace SpaceAI2
             }
         }
 
-        private void Start() => Connect();
+        private IEnumerator Start()
+        {
+            Connect();
+            // Spread instantiation over the approach, before the first volley lands.
+            int count = Mathf.Min(prewarmExplosions, maxPerEffect);
+            for (int i = 0; i < count; i++)
+            {
+                if (shipExplosion != null)
+                {
+                    GetPool(shipExplosion).ReserveOne(count);
+                    yield return null;
+                }
+                if (missileExplosion != null)
+                {
+                    GetPool(missileExplosion).ReserveOne(count);
+                    yield return null;
+                }
+                if (breachVent != null)
+                {
+                    GetPool(breachVent).ReserveOne(count);
+                    yield return null;
+                }
+                if (driveRupture != null && i < 4)
+                {
+                    GetPool(driveRupture).ReserveOne(Mathf.Min(count, 4));
+                    yield return null;
+                }
+                if (reactorRupture != null && i < 2)
+                {
+                    GetPool(reactorRupture).ReserveOne(Mathf.Min(count, 2));
+                    yield return null;
+                }
+            }
+        }
 
         private void LateUpdate()
         {
@@ -205,7 +247,40 @@ namespace SpaceAI2
         }
 
         public void Explosion(Vector3 point, float scale, bool ship) =>
-            Play(ship ? shipExplosion : missileExplosion, point, Quaternion.identity, scale, explosionCullDistance);
+            Detonate(ship ? shipExplosion : missileExplosion, point, scale, Quaternion.identity, Vector3.zero, null);
+
+        internal bool CanSeeExplosion(Vector3 point) =>
+            view == null || (view.position - point).sqrMagnitude <= explosionCullDistance * explosionCullDistance;
+
+        internal void Blast(Vector3 point, Vector3 normal, float scale, Vector3 velocity) =>
+            Detonate(missileExplosion, point, scale, Rotation(normal), velocity, null);
+
+        internal void Rupture(Vector3 point, Vector3 normal, float scale, Vector3 velocity) =>
+            Detonate(driveRupture != null ? driveRupture : missileExplosion, point, scale, Rotation(normal), velocity, null);
+
+        internal void Reactor(Vector3 point, Quaternion rotation, float scale, Vector3 velocity) =>
+            Detonate(reactorRupture != null ? reactorRupture : shipExplosion, point, scale, rotation, velocity, null);
+
+        internal void Vent(Vector3 point, Vector3 normal, float scale, Vector3 velocity)
+        {
+            ParticleSystem jet = Play(breachVent, point, Rotation(normal), scale, cullDistance);
+            if (jet != null && jet.TryGetComponent(out ExplosionBurst effect))
+                effect.Ignite(null, velocity, scale, 0f);
+        }
+
+        internal void BreakUp(SpaceShip ship, Transform model, Mesh hull)
+        {
+            Transform pose = model != null ? model : ship.transform;
+            Detonate(shipExplosion, pose.position, Mathf.Max(ship.Radius * 1.8f, 4f), pose.rotation, ship.Velocity, hull);
+        }
+
+        private void Detonate(ParticleSystem prefab, Vector3 point, float scale, Quaternion rotation, Vector3 velocity, Mesh hull)
+        {
+            ParticleSystem burst = Play(prefab, point, rotation, scale, explosionCullDistance);
+            if (burst == null || !burst.TryGetComponent(out ExplosionBurst effect)) return;
+            float distanceSquared = view != null ? (view.position - point).sqrMagnitude : 0f;
+            effect.Ignite(hull, velocity, scale, distanceSquared);
+        }
 
         private void OnFired(WeaponProfile weapon, SpaceShip owner, Vector3 origin, Vector3 direction,
             ProjectileSystem.ShotVisual visual)
@@ -280,13 +355,18 @@ namespace SpaceAI2
         private static Quaternion Rotation(Vector3 forward) =>
             forward.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(forward) : Quaternion.identity;
 
+        private Pool GetPool(ParticleSystem prefab)
+        {
+            if (!pools.TryGetValue(prefab, out Pool pool)) pools[prefab] = pool = new Pool(prefab, transform);
+            return pool;
+        }
+
         private ParticleSystem Play(ParticleSystem prefab, Vector3 point, Quaternion rotation, float scale, float distance,
             int max = 0, Transform anchor = null)
         {
             if (prefab == null) return null;
             if (view != null && (view.position - point).sqrMagnitude > distance * distance) return null;
-            if (!pools.TryGetValue(prefab, out Pool pool)) pools[prefab] = pool = new Pool(prefab, transform);
-
+            Pool pool = GetPool(prefab);
             ParticleSystem effect = pool.Take(max > 0 ? max : maxPerEffect);
             Transform t = effect.transform;
             effect.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -336,6 +416,22 @@ namespace SpaceAI2
                 Scale = prefab.transform.localScale;
             }
 
+            private ParticleSystem Create()
+            {
+                ParticleSystem created = Object.Instantiate(prefab, parent);
+                created.name = prefab.name;
+                Items.Add(created);
+                return created;
+            }
+
+            public void ReserveOne(int count)
+            {
+                if (Items.Count >= count) return;
+                ParticleSystem copy = Create();
+                copy.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                copy.gameObject.SetActive(false);
+            }
+
             public ParticleSystem Take(int max)
             {
                 Items.RemoveAll(item => item == null);
@@ -346,13 +442,7 @@ namespace SpaceAI2
                     next = (next + i + 1) % Items.Count;
                     return item;
                 }
-                if (Items.Count < max)
-                {
-                    ParticleSystem created = Object.Instantiate(prefab, parent);
-                    created.name = prefab.name;
-                    Items.Add(created);
-                    return created;
-                }
+                if (Items.Count < max) return Create();
                 // All busy: reuse the one after the last handed out, which is the oldest.
                 ParticleSystem oldest = Items[next];
                 next = (next + 1) % Items.Count;

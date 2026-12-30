@@ -16,6 +16,8 @@ namespace SpaceAI2
         public ShipRegistry(float cellSize) => this.cellSize = Mathf.Max(1f, cellSize);
 
         public IReadOnlyList<SpaceShip> All => ships;
+        internal float MaxSpeed { get; private set; }
+        internal float MaxRadius { get; private set; }
 
         public void Add(SpaceShip ship)
         {
@@ -45,11 +47,15 @@ namespace SpaceAI2
             }
             cells.Clear();
 
+            float maxSpeedSquared = 0f;
+            MaxRadius = 0f;
             foreach (SpaceShip ship in ships)
             {
                 if (ship == null) continue;
                 ship.TakeSnapshot();
                 if (!ship.Snapshot.Active) continue;
+                maxSpeedSquared = Mathf.Max(maxSpeedSquared, ship.Snapshot.Velocity.sqrMagnitude);
+                MaxRadius = Mathf.Max(MaxRadius, ship.Snapshot.Radius);
                 Vector3Int key = Cell(ship.Snapshot.Position);
                 if (!cells.TryGetValue(key, out List<SpaceShip> cell))
                 {
@@ -58,6 +64,7 @@ namespace SpaceAI2
                 }
                 cell.Add(ship);
             }
+            MaxSpeed = Mathf.Sqrt(maxSpeedSquared);
         }
 
         public void Query(Vector3 center, float radius, List<SpaceShip> results)

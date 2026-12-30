@@ -14,12 +14,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   AimError: 0.4
   FireTolerance: 1
-  SprayAngle: 3.5
+  SprayAngle: 2.4
   SubsystemPriority: 0
-  TurnSkill: 0.85
+  TurnSkill: 0.86
+  CombatThrottle: 0.24
+  BarrelRollCooldown: 16
   ReactionTime: 0.3
   Hysteresis: 0.15
-  MinCommitTime: 1.5
+  MinCommitTime: 1.05
   MissileWarningDelay: 0.8
   BreakTimingError: 0.4
   Aggression: 0.5

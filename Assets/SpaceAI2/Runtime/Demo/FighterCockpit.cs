@@ -8,8 +8,12 @@ namespace SpaceAI2.Demo
     {
         [SerializeField] private Transform eye;
         [SerializeField] private CockpitDisplays interior;
+        [SerializeField] private MeshRenderer flightDeck;
+        [SerializeField] private MeshRenderer staticDisplays;
 
         public Transform Eye => eye;
         public CockpitDisplays Interior => interior;
+        public MeshRenderer FlightDeck => flightDeck;
+        public MeshRenderer StaticDisplays => staticDisplays;
     }
 }

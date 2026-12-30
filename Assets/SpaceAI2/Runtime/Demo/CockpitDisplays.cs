@@ -17,6 +17,8 @@ namespace SpaceAI2.Demo
         [SerializeField, Range(0, 1)] private float instrumentSway = .75f;
 
         private SpaceShip ship;
+        private FighterCockpit seat;
+        private bool IntegratedDeck => seat != null && seat.FlightDeck != null;
         private ShipGun gun;
         private MissileLauncher launcher;
         private PlayerPilot pilot;
@@ -44,6 +46,8 @@ namespace SpaceAI2.Demo
         private void Awake()
         {
             ship = GetComponentInParent<SpaceShip>();
+            seat = GetComponentInParent<FighterCockpit>();
+            if (IntegratedDeck) frame = seat.FlightDeck;
             if (ship == null || glass == null || frame == null)
             {
                 enabled = false;
@@ -62,6 +66,7 @@ namespace SpaceAI2.Demo
 
         private void OnEnable()
         {
+            if (IntegratedDeck && seat.StaticDisplays != null) seat.StaticDisplays.enabled = false;
             nextText = 0f;
             fire = impact = 0f;
             lastShield = lastHull = 0f;
@@ -71,6 +76,11 @@ namespace SpaceAI2.Demo
 
         private void OnDisable()
         {
+            if (IntegratedDeck)
+            {
+                if (seat.StaticDisplays != null) seat.StaticDisplays.enabled = true;
+                frame.SetPropertyBlock(null);
+            }
             if (gun != null) gun.Fired -= Fired;
         }
 
@@ -365,40 +375,43 @@ namespace SpaceAI2.Demo
             bool manual = pilot != null && pilot.isActiveAndEnabled;
             if (!pirate)
             {
-                g.Panel(0, 134, .786f);
+                g.Panel(0, 118, .786f);
                 g.Label(0, 0, manual ? "MANUAL" : "AUTO", 10, manual ? White : sight, 1.18f);
             }
 
-            g.Panel(0, -476, .372f);
-            g.Label(0, 0, pirate ? "UMBRA" : "VIGIL", 11, White, 1.46f);
+            g.EnginePanel();
+            g.Label(-49, -10, "DRIVE", 10, ink, 1.12f);
+            g.Label(43, -10, Mode(), 12, White, 1.06f);
+            var motor = ship.Motor;
+            Meter(-79, 10, 158, motor.Profile != null ? motor.Speed / Mathf.Max(1f, motor.Profile.BoostSpeed) : 0, ink);
 
-            g.SwitchBank(-702, 351, .389f, .19f);
+            if (!IntegratedDeck)
+            {
+                g.Brow();
+                g.Label(0, 0, pirate ? "UMBRA" : "VIGIL", 11, White, 1.46f);
+            }
+
+            if (IntegratedDeck) g.SidePanel(-1);
+            else g.SwitchBank(-702, 351, .389f, .19f);
             g.Label(-46, -4, Mode(), 9.5f, ink, 1.06f);
             g.Label(25, -4, requestedSpeed, 14, White, 1.02f);
             g.Label(63, -3, "M/S", 8, ink, 1.05f);
             var profile = ship.Motor.Profile;
             Meter(-74, 10, 148, profile != null ? ship.Motor.TargetSpeed / Mathf.Max(1f, profile.BoostSpeed) : 0, ink);
 
-            g.SwitchBank(702, 351, .389f, -.19f);
+            if (IntegratedDeck) g.SidePanel(1);
+            else g.SwitchBank(702, 351, .389f, -.19f);
             g.Label(-41, -4, locked ? "LOCKED" : "MISSILE", 9, locked ? Alert : ink, 1.08f);
             g.Label(48, -4, ammo, 14, Gold);
             Meter(-74, 10, 148, launcher != null && launcher.IsReady ? 1 : 0, Gold);
-
-            // A small port/starboard stencil on each sill.
-            var stencil = new Color32(194, 206, 214, 174);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                g.Panel(side * 562, 272, .431f, side * -.59f);
-                g.Label(0, 0, side < 0 ? "PORT" : "STBD", 7, stencil, 1.14f);
-            }
         }
 
         private static Color32 Fade(Color32 c, byte alpha) => new Color32(c.r, c.g, c.b, alpha);
 
         private void DrawSight(float heading, bool locked)
         {
-            // The camera leans with the bank animation. Guns still fire along the rigidbody nose.
-            Vector3 direction = transform.InverseTransformDirection(gun != null ? gun.FireDirection : ship.Forward);
+            // Cancel camera bank and lean in the same interpolated pose as the cockpit.
+            Vector3 direction = transform.InverseTransformDirection(gun != null ? gun.SightDirection : ship.Forward);
             float projection = FocalLength / Mathf.Max(.1f, direction.z);
             g.Panel(direction.x * projection, -direction.y * projection, .42f);
             Color32 aim = locked ? Gold : sight;
@@ -480,7 +493,7 @@ namespace SpaceAI2.Demo
                         i * 16, i == 0 ? 2 : 1, i == 0 ? sight : ticks);
             }
             if (pirate && (pilot == null || !pilot.isActiveAndEnabled))
-                g.Label(0, 119, "AUTO", 10, sight, 1.18f);
+                g.Label(0, 103, "AUTO", 10, sight, 1.18f);
         }
     }
 }

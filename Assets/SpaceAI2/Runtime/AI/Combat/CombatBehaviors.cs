@@ -12,6 +12,7 @@ namespace SpaceAI2
         public virtual bool Offensive => false;
         /// <summary>After this many seconds the behavior's score is cut, so the pilot moves on.</summary>
         public virtual float MaxTime => float.PositiveInfinity;
+        public bool Finished { get; protected set; }
         public float LastScore { get; internal set; }
 
         public abstract float Score(CombatContext c);
@@ -53,7 +54,12 @@ namespace SpaceAI2
     {
         private PursuitMode mode;
 
-        public override string Name => $"Pursuit {mode}";
+        public override string Name => mode switch
+        {
+            PursuitMode.Lead => "Pursuit Lead",
+            PursuitMode.Lag => "Pursuit Lag",
+            _ => "Pursuit Pure"
+        };
         public override bool Offensive => true;
         public override float MaxTime => 25f;
 
@@ -81,6 +87,8 @@ namespace SpaceAI2
     /// <summary>High yo-yo: climbs out of the target's turn plane to bleed closure instead of flying past it.</summary>
     public class OvershootBehavior : CombatBehavior
     {
+        private Vector3 climb;
+
         public override string Name => "Yo-yo";
         public override bool Urgent => true;
         public override bool Offensive => true;
@@ -96,15 +104,22 @@ namespace SpaceAI2
             return stalemate ? 0.75f : 0f;
         }
 
-        public override void Enter(CombatContext c) => c.Brain.ResetPatience();
+        public override void Enter(CombatContext c)
+        {
+            c.Brain.ResetPatience();
+            Vector3 up = c.Ship.transform.up;
+            climb = Vector3.Cross(c.Target.Velocity, c.ToTarget);
+            if (climb.sqrMagnitude < 1f) climb = up;
+            else if (Vector3.Dot(climb, up) < 0f) climb = -climb;
+            climb.Normalize();
+        }
 
         public override void Execute(CombatContext c, float dt)
         {
-            Vector3 up = c.Ship.transform.up;
-            Vector3 normal = Vector3.Cross(c.Target.Velocity, c.ToTarget);
-            if (normal.sqrMagnitude < 1f) normal = up;
-            else if (Vector3.Dot(normal, up) < 0f) normal = -normal;
-            c.Pilot.Direct(normal.normalized * 0.8f + c.ToTarget.normalized * 0.6f, -1f);
+            // Hold the original plane as the ship rolls, then pitch back in over the target.
+            float recover = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 1.1f, c.TimeInBehavior));
+            Vector3 line = (c.ToTarget + c.Target.Velocity * (0.25f * recover)).normalized;
+            c.Pilot.Direct(line + climb * (1.4f * (1f - recover)), Mathf.Lerp(-0.55f, c.Profile.CombatThrottle, recover));
             c.Pilot.FireTarget = c.Target;
         }
     }
@@ -114,11 +129,11 @@ namespace SpaceAI2
     {
         private const float BreakDistance = 250f;
 
-        private string phase = "jink";
+        private bool breaking;
         private Vector3 jink;
         private float jinkTimer;
 
-        public override string Name => "Defend " + phase;
+        public override string Name => breaking ? "Defend break" : "Defend jink";
         public override bool Urgent => true;
         public override float MaxTime => 12f;
 
@@ -146,18 +161,18 @@ namespace SpaceAI2
             float closure = Vector3.Dot(c.Threat.Velocity - c.Ship.Velocity, -toThreat);
             if (c.ThreatDistance < BreakDistance && closure > -10f)
             {
-                phase = "break";
+                breaking = true;
                 Vector3 lateral = Vector3.ProjectOnPlane(toThreat, t.forward);
                 if (lateral.sqrMagnitude < 0.01f) lateral = t.up;
-                c.Pilot.Direct(lateral.normalized * 2f + t.forward * 0.3f, -0.3f);
+                c.Pilot.Direct(lateral.normalized * 2f + t.forward * 0.3f, c.Profile.CombatThrottle);
             }
             else
             {
-                phase = "jink";
+                breaking = false;
                 jinkTimer -= dt;
                 if (jinkTimer <= 0f)
                 {
-                    jinkTimer = Random.Range(0.6f, 1.3f);
+                    jinkTimer = Random.Range(0.45f, 0.95f) + c.Profile.ReactionTime;
                     Vector3 away = Vector3.ProjectOnPlane(-toThreat, Vector3.up).normalized;
                     jink = (away + Random.onUnitSphere * 0.9f).normalized;
                 }
@@ -221,15 +236,26 @@ namespace SpaceAI2
         public override void Enter(CombatContext c)
         {
             c.LastMerge = Time.time;
+            c.MergeTarget = c.Target;
             Vector3 line = c.ToTarget.normalized;
-            side = Vector3.ProjectOnPlane(c.Ship.Velocity, line);
-            if (side.sqrMagnitude < 1f) side = Vector3.ProjectOnPlane(c.Ship.transform.up, line);
+            Vector3 relative = c.Ship.Velocity - c.Target.Velocity;
+            side = Vector3.ProjectOnPlane(relative, line);
+            if (side.sqrMagnitude < 25f) side = TrafficAvoidance.PassingSide(-line);
             side.Normalize();
         }
 
         public override void Execute(CombatContext c, float dt)
         {
-            c.Pilot.Direct(c.ToTarget.normalized + side * 1.2f);
+            // The ace holds the sight picture longer, then banks hard across the merge.
+            float seconds = c.Distance / Mathf.Max(c.Closure, 1f);
+            float breakAt = 0.65f + c.Profile.ReactionTime;
+            if (c.Closure > 0f && seconds > breakAt + 0.35f)
+            {
+                c.Pilot.Pursue(c.Target);
+                return;
+            }
+            float offset = Mathf.SmoothStep(0.12f, 1.35f, (breakAt + 0.35f - seconds) / 0.35f);
+            c.Pilot.Direct(c.ToTarget.normalized + side * offset, c.Profile.CombatThrottle);
             c.Pilot.FireTarget = c.Target;
         }
     }

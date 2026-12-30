@@ -149,8 +149,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 054ae0e37fae3e543883790981fd9ece, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
+  m_Name: 
+  m_EditorClassIdentifier: 
   Loop: 1
   ArriveRadius: 104
 --- !u!4 &51783756
@@ -240,7 +240,7 @@ PrefabInstance:
     - target: {fileID: 4245650820705066233, guid: 8378ad7218fe6d242bdc35abd4c86139,
         type: 3}
       propertyPath: route
-      value:
+      value: 
       objectReference: {fileID: 1088737220}
     - target: {fileID: 4880810174712412772, guid: 8378ad7218fe6d242bdc35abd4c86139,
         type: 3}
@@ -250,7 +250,7 @@ PrefabInstance:
     - target: {fileID: 4880810174712412772, guid: 8378ad7218fe6d242bdc35abd4c86139,
         type: 3}
       propertyPath: onDestroyed.m_PersistentCalls.m_Calls.Array.data[0].m_Target
-      value:
+      value: 
       objectReference: {fileID: 1151558033}
     - target: {fileID: 4880810174712412772, guid: 8378ad7218fe6d242bdc35abd4c86139,
         type: 3}
@@ -735,8 +735,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 054ae0e37fae3e543883790981fd9ece, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
+  m_Name: 
+  m_EditorClassIdentifier: 
   Loop: 1
   ArriveRadius: 104
 --- !u!4 &1088737221
@@ -791,8 +791,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 788b1b649428444429d6473aec93f3b8, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
+  m_Name: 
+  m_EditorClassIdentifier: 
   lines: 8
   respawnDelay: 4
   area:
@@ -812,12 +812,12 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 0a872662caf1cc041b21011d3534029e, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
+  m_Name: 
+  m_EditorClassIdentifier: 
   target: {fileID: 1601533388}
   offset: {x: 15.8, y: 12.6, z: -35.6}
   rotationSharpness: 11
-  lookAhead: 6.2
+  lookAhead: 7
   cockpit: {fileID: 0}
   inCockpit: 0
   toggleView: 99
@@ -833,8 +833,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 1a4930fb7b9615c48bd15cbf437f1a3a, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
+  m_Name: 
+  m_EditorClassIdentifier: 
   show: 0
   toggleKey: 284
   view: {fileID: 0}
@@ -930,7 +930,7 @@ PrefabInstance:
     - target: {fileID: 3920766390447956031, guid: 9616b7361e6f20a428034d3b92c4489b,
         type: 3}
       propertyPath: onDestroyed.m_PersistentCalls.m_Calls.Array.data[0].m_Target
-      value:
+      value: 
       objectReference: {fileID: 1151558033}
     - target: {fileID: 3920766390447956031, guid: 9616b7361e6f20a428034d3b92c4489b,
         type: 3}
@@ -1000,7 +1000,7 @@ PrefabInstance:
     - target: {fileID: 6433983000940129665, guid: 9616b7361e6f20a428034d3b92c4489b,
         type: 3}
       propertyPath: route
-      value:
+      value: 
       objectReference: {fileID: 51783755}
     - target: {fileID: 7574030252191275973, guid: 9616b7361e6f20a428034d3b92c4489b,
         type: 3}

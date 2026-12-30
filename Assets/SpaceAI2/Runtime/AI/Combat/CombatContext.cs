@@ -45,7 +45,9 @@ namespace SpaceAI2
         public float TurnRadius;
         public float TimeInBehavior;
         public float TimeSinceFiringChance;
+        public SpaceShip MergeTarget;
         public float LastMerge = float.NegativeInfinity;
+        internal float ManeuverReadyAt;
 
         public bool HasTarget => Target != null;
         public Vector3 TargetPoint => Subsystem != null ? Subsystem.AimPoint : Target.Position;

@@ -38,8 +38,8 @@ MonoBehaviour:
   Salvo: 1
   SalvoSpread: 10
   Reload: 10
-  Model: {fileID: -31847467478443607, guid: a77984913fdcc51419df64ac96b81944, type: 3}
-  ModelMaterial: {fileID: 2100000, guid: 086784b534168d04490978529724136e, type: 2}
+  Model: {fileID: -8719644073275232049, guid: ca5282c4c30e4a69bd9232793b130a16, type: 3}
+  ModelMaterial: {fileID: 2100000, guid: 45a15a65e330402dbf5db8430eab6aa5, type: 2}
   BodyColor: {r: 0.5, g: 0.55, b: 0.6, a: 1}
   FlameColor: {r: 0.4, g: 1, b: 0.7, a: 1}
   Length: 7

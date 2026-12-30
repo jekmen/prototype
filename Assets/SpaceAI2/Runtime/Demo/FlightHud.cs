@@ -31,13 +31,14 @@ namespace SpaceAI2.Demo
 
         public void Bind(ShipMotor shipMotor, PlayerPilot playerPilot)
         {
+            telemetry = null;
             motor = shipMotor;
             pilot = playerPilot;
         }
 
         private void OnGUI()
         {
-            if (motor == null || motor.Profile == null) return;
+            if (Event.current.type != EventType.Repaint || motor == null || motor.Profile == null) return;
             style ??= new GUIStyle(GUI.skin.label) { fontSize = 16 };
 
             if (!InstrumentView) DrawTelemetry();
@@ -48,18 +49,30 @@ namespace SpaceAI2.Demo
             DrawLock(pilot.Launcher);
         }
 
+        private float nextTelemetry;
+        private string telemetry;
+
         private void DrawTelemetry()
+        {
+            if (telemetry == null || Time.unscaledTime >= nextTelemetry)
+            {
+                nextTelemetry = Time.unscaledTime + 0.1f;
+                telemetry = FormatTelemetry();
+            }
+            GUI.Label(new Rect(16, 16, 700, 140), telemetry, style);
+        }
+
+        private string FormatTelemetry()
         {
             ShipProfile profile = motor.Profile;
             float speed = motor.Speed;
             float slip = Vector3.Angle(motor.transform.forward, motor.Velocity);
-            string text =
+            return
                 $"Speed {speed:0} / {motor.TargetSpeed:0} m/s\n" +
                 $"Turn radius {profile.TurnRadius(speed):0} m, 180° in {profile.HalfTurnTime:0.0} s\n" +
                 $"Slip {slip:0}°\n" +
                 "Mouse stick · W/S throttle · Shift boost · A/D strafe · Q/E roll · Space center · Esc cursor" +
                 (pilot != null ? "\nLMB guns · RMB missile · C cockpit" : "");
-            GUI.Label(new Rect(16, 16, 700, 140), text, style);
         }
 
         // The visual model pitches relative to the rigidbody. Match the collimated gunsight.
@@ -67,7 +80,7 @@ namespace SpaceAI2.Demo
         {
             if (!InstrumentView || playerPilot.Gun == null)
                 return new Vector2(Screen.width * .5f, Screen.height * .5f);
-            Vector3 p = view.WorldToScreenPoint(view.transform.position + playerPilot.Gun.FireDirection * 1000f);
+            Vector3 p = view.WorldToScreenPoint(view.transform.position + playerPilot.Gun.SightDirection * 1000f);
             return new Vector2(p.x, Screen.height - p.y);
         }
 
@@ -84,14 +97,18 @@ namespace SpaceAI2.Demo
 
             WeaponProfile weapon = gun.Weapon;
             Vector3 origin = ship.Position;
+            // Keep the marker steady as the player alternates left and right barrels.
+            Vector3 muzzle = origin + ship.Forward * gun.LocalMuzzle.z;
             Vector2 center = AimPoint(view, playerPilot);
             world.Registry.Query(origin, weapon.Range * leadRange, nearby);
             foreach (SpaceShip enemy in nearby)
             {
                 if (enemy == null || !enemy.isActiveAndEnabled || !ship.IsEnemy(enemy)) continue;
-                Vector3 offset = enemy.Position - origin;
-                if (!Ballistics.Intercept(offset, enemy.Velocity - ship.Velocity, enemy.Motor.Acceleration, weapon.MuzzleSpeed,
-                        out Vector3 direction, out float time)) continue;
+                Vector3 offset = enemy.Position - muzzle;
+                float time = 0f;
+                Vector3 direction = offset.normalized;
+                if (!weapon.IsInstant && !Ballistics.InterceptShip(offset, Vector3.zero, ship.Velocity,
+                        enemy.Motor, weapon.MuzzleSpeed, out direction, out time, out _)) continue;
                 if (time > weapon.Lifetime * leadRange) continue;
 
                 Vector3 screen = view.WorldToScreenPoint(view.transform.position + direction * 1000f);

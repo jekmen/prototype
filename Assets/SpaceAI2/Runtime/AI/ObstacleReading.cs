@@ -10,6 +10,9 @@ namespace SpaceAI2
         public Vector3 Forward;
         public Vector3 Up;
         public Vector3 Right;
+        public Vector3 TurnDirection;
+        public float TurnRange;
+        public float TurnRadius;
         public float Radius;
         public float Range;
 

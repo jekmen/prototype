@@ -18,14 +18,30 @@ namespace SpaceAI2
             public float Angle;
             public float Velocity;
 
-            public void Step(float target, float rate, float acceleration, float dt, bool wrap)
+            public void Step(float target, float rate, float acceleration, float dt, float min, float max)
             {
+                bool wrap = max - min >= 360f;
+                target = Mathf.Clamp(target, min, max);
                 float error = wrap ? Mathf.DeltaAngle(Angle, target) : target - Angle;
+                // Settle on the exact stop instead of hunting across it on successive ticks.
+                float delta = acceleration * dt;
+                if (Mathf.Abs(error) <= Mathf.Min(rate, delta) * dt && Mathf.Abs(Velocity) <= delta)
+                {
+                    Angle = target;
+                    Velocity = 0f;
+                    return;
+                }
                 // Fastest approach that can still stop on the target.
                 float wanted = Mathf.Sign(error) * Mathf.Min(rate, Mathf.Sqrt(2f * acceleration * Mathf.Abs(error)));
-                Velocity = Mathf.MoveTowards(Velocity, wanted, acceleration * dt);
+                Velocity = Mathf.MoveTowards(Velocity, wanted, delta);
                 Angle += Velocity * dt;
-                if (wrap) Angle = Mathf.DeltaAngle(0f, Angle);
+                if (wrap)
+                    Angle = Mathf.DeltaAngle(0f, Angle);
+                else if (Angle < min || Angle > max)
+                {
+                    Angle = Mathf.Clamp(Angle, min, max);
+                    Velocity = 0f;
+                }
             }
         }
 
@@ -48,10 +64,21 @@ namespace SpaceAI2
         [SerializeField] private TurretRole role = TurretRole.PointDefense;
 
         [Header("Traverse")]
-        [Tooltip("Half-angle the turret can yaw either side of the mount's forward; 180 turns all the way round, degrees.")]
+        [Tooltip("Maximum turn either side of local forward in degrees. 180 allows continuous rotation.")]
         [SerializeField, Range(0f, 180f)] private float yawLimit = 180f;
+        [Tooltip("Lowest barrel elevation in degrees. Negative angles point into the deck.")]
         [SerializeField, Range(-90f, 90f)] private float minPitch = -5f;
         [SerializeField, Range(-90f, 90f)] private float maxPitch = 85f;
+
+        [Header("Deck clearance")]
+        [Tooltip("Maximum turn toward local -X below Clearance Pitch. 180 adds no restriction.")]
+        [SerializeField, Range(0f, 180f)] private float leftYawStop = 180f;
+        [Tooltip("Maximum turn toward local +X below Clearance Pitch. 180 adds no restriction.")]
+        [SerializeField, Range(0f, 180f)] private float rightYawStop = 180f;
+        [Tooltip("Elevation required to turn past the side stops. Set above Max Pitch for fixed stops.")]
+        [SerializeField, Range(-90f, 90f)] private float clearancePitch = 90f;
+
+        [Header("Drive")]
         [Tooltip("Degrees per second.")]
         [SerializeField, Min(1f)] private float yawRate = 120f;
         [SerializeField, Min(1f)] private float pitchRate = 120f;
@@ -118,12 +145,21 @@ namespace SpaceAI2
         public void Configure(TurretRole turretRole, float yawHalfAngle, float pitchMin, float pitchMax, float traverseRate, float traverseAcceleration)
         {
             role = turretRole;
-            yawLimit = yawHalfAngle;
-            minPitch = pitchMin;
-            maxPitch = pitchMax;
+            yawLimit = Mathf.Clamp(yawHalfAngle, 0f, 180f);
+            minPitch = Mathf.Clamp(pitchMin, -90f, 90f);
+            maxPitch = Mathf.Clamp(pitchMax, minPitch, 90f);
             yawRate = pitchRate = traverseRate;
             yawAcceleration = pitchAcceleration = traverseAcceleration;
         }
+
+        public void SetDeckClearance(float leftStop, float rightStop, float elevation)
+        {
+            leftYawStop = Mathf.Clamp(leftStop, 0f, 180f);
+            rightYawStop = Mathf.Clamp(rightStop, 0f, 180f);
+            clearancePitch = Mathf.Clamp(elevation, -90f, 90f);
+        }
+
+        private void OnValidate() => maxPitch = Mathf.Max(minPitch, maxPitch);
 
         public void SetBarrels(int count, float spacing, float length, Transform yawVisual, Transform pitchVisual)
         {
@@ -139,7 +175,7 @@ namespace SpaceAI2
         /// <summary>True when the turret can point at the point and the line to it is clear of its own ship.</summary>
         public bool CanReach(Vector3 point)
         {
-            if (!InArc(point - transform.position, out _, out _)) return false;
+            if (IsDestroyed || !InArc(point - transform.position, out _, out _)) return false;
             return IsClear(transform.position, point - transform.position, Vector3.Distance(transform.position, point));
         }
 
@@ -150,19 +186,26 @@ namespace SpaceAI2
             float range = weapon != null ? weapon.Range : 500f;
             float reach = Mathf.Min(range, 150f);
             Gizmos.color = role == TurretRole.PointDefense ? new Color(0.3f, 1f, 1f, 0.6f) : new Color(1f, 0.5f, 0.2f, 0.6f);
-            foreach (float elevation in new[] { minPitch, maxPitch })
-            {
-                Vector3 start = t.rotation * (Quaternion.Euler(-elevation, -yawLimit, 0f) * Vector3.forward);
-                float radius = Mathf.Cos(elevation * Mathf.Deg2Rad) * reach;
-                Vector3 center = t.position + t.up * (Mathf.Sin(elevation * Mathf.Deg2Rad) * reach);
-                GizmoUtils.DrawArc(center, t.up, Vector3.ProjectOnPlane(start, t.up).normalized * radius, yawLimit * 2f);
-                if (yawLimit >= 180f) continue;
-                Gizmos.DrawLine(t.position, t.position + start * reach);
-                Gizmos.DrawLine(t.position, t.position + t.rotation * (Quaternion.Euler(-elevation, yawLimit, 0f) * Vector3.forward) * reach);
-            }
+            DrawSector(minPitch, reach);
+            DrawSector(maxPitch, reach);
+            if (clearancePitch > minPitch && clearancePitch < maxPitch && (leftYawStop < yawLimit || rightYawStop < yawLimit))
+                DrawSector(clearancePitch, reach);
             if (!Application.isPlaying) return;
             Gizmos.color = HasTarget ? Color.red : Color.gray;
             Gizmos.DrawLine(t.position, t.position + FireDirection * (HasTarget ? Vector3.Distance(t.position, aim.Position) : reach));
+        }
+
+        private void DrawSector(float elevation, float reach)
+        {
+            Transform t = transform;
+            Vector2 limits = YawLimits(elevation);
+            float radius = Mathf.Cos(elevation * Mathf.Deg2Rad) * reach;
+            Vector3 center = t.position + t.up * (Mathf.Sin(elevation * Mathf.Deg2Rad) * reach);
+            Vector3 start = Quaternion.AngleAxis(limits.x, t.up) * t.forward * radius;
+            GizmoUtils.DrawArc(center, t.up, start, limits.y - limits.x);
+            if (limits.y - limits.x >= 360f) return;
+            Gizmos.DrawLine(t.position, center + start);
+            Gizmos.DrawLine(t.position, center + Quaternion.AngleAxis(limits.y, t.up) * t.forward * radius);
         }
 
         private void OnEnable() => SpaceAI.OriginShifted += OnOriginShifted;
@@ -197,7 +240,12 @@ namespace SpaceAI2
 
         private void FixedUpdate()
         {
-            if (weapon == null || IsDestroyed) return;
+            if (IsDestroyed)
+            {
+                if (aim.IsValid) Drop();
+                return;
+            }
+            if (weapon == null) return;
             float dt = Time.fixedDeltaTime;
             if (cooldown > 0f) cooldown -= dt;
 
@@ -217,9 +265,9 @@ namespace SpaceAI2
             }
 
             bool solved = Solve(aim, out Vector3 direction, out float time);
-            InArc(direction, out float wantedYaw, out float wantedPitch);
+            bool reachable = InArc(direction, out float wantedYaw, out float wantedPitch);
             Traverse(wantedYaw, wantedPitch, dt);
-            if (!solved || time * weapon.MuzzleSpeed > weapon.Range) return;
+            if (!reachable || !solved || time * weapon.MuzzleSpeed > weapon.Range) return;
 
             float distance = Mathf.Max(1f, Vector3.Distance(aim.Position, transform.position));
             float tolerance = Mathf.Atan2(aim.Radius, distance) * Mathf.Rad2Deg + aimTolerance;
@@ -246,13 +294,22 @@ namespace SpaceAI2
             }
         }
 
+        private Vector2 YawLimits(float elevation) => elevation < clearancePitch
+            ? new Vector2(-Mathf.Min(yawLimit, leftYawStop), Mathf.Min(yawLimit, rightYawStop))
+            : new Vector2(-yawLimit, yawLimit);
+
         private void Traverse(float wantedYaw, float wantedPitch, float dt)
         {
-            bool full = yawLimit >= 180f;
-            yaw.Step(full ? wantedYaw : Mathf.Clamp(wantedYaw, -yawLimit, yawLimit), yawRate, yawAcceleration, dt, full);
-            if (!full) yaw.Angle = Mathf.Clamp(yaw.Angle, -yawLimit, yawLimit);
-            pitch.Step(Mathf.Clamp(wantedPitch, minPitch, maxPitch), pitchRate, pitchAcceleration, dt, false);
-            pitch.Angle = Mathf.Clamp(pitch.Angle, minPitch, maxPitch);
+            Vector2 targetLimits = YawLimits(Mathf.Clamp(wantedPitch, minPitch, maxPitch));
+            wantedYaw = Mathf.Clamp(wantedYaw, targetLimits.x, targetLimits.y);
+
+            // Raise before turning over the deck obstruction, and turn clear before lowering.
+            float previousPitch = pitch.Angle;
+            bool overDeck = yaw.Angle < -leftYawStop || yaw.Angle > rightYawStop;
+            float floor = overDeck ? Mathf.Clamp(clearancePitch, minPitch, maxPitch) : minPitch;
+            pitch.Step(wantedPitch, pitchRate, pitchAcceleration, dt, floor, maxPitch);
+            Vector2 limits = YawLimits(Mathf.Min(previousPitch, pitch.Angle));
+            yaw.Step(wantedYaw, yawRate, yawAcceleration, dt, limits.x, limits.y);
         }
 
         private bool Fire(Vector3 direction, float time)
@@ -373,7 +430,9 @@ namespace SpaceAI2
             if (!InArc(direction, out float wantedYaw, out float wantedPitch)) return;
             if (!IsClear(transform.position, direction, Vector3.Distance(transform.position, candidate.Position))) return;
 
-            float swing = Mathf.Max(Mathf.Abs(Mathf.DeltaAngle(yaw.Angle, wantedYaw)) / yawRate, Mathf.Abs(wantedPitch - pitch.Angle) / pitchRate);
+            Vector2 limits = YawLimits(Mathf.Min(pitch.Angle, wantedPitch));
+            float turn = limits.y - limits.x >= 360f ? Mathf.DeltaAngle(yaw.Angle, wantedYaw) : wantedYaw - yaw.Angle;
+            float swing = Mathf.Max(Mathf.Abs(turn) / yawRate, Mathf.Abs(wantedPitch - pitch.Angle) / pitchRate);
             float score = threat / (0.5f + swing + time);
             // Keeping the current target avoids flicking between two that score alike.
             bool current = candidate.IsMissile ? candidate.MissileId == aim.MissileId : candidate.Ship != null && candidate.Ship == aim.Ship;
@@ -388,7 +447,12 @@ namespace SpaceAI2
             Vector3 local = Quaternion.Inverse(transform.rotation) * worldDirection;
             wantedYaw = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
             wantedPitch = Mathf.Atan2(local.y, new Vector2(local.x, local.z).magnitude) * Mathf.Rad2Deg;
-            return (yawLimit >= 180f || Mathf.Abs(wantedYaw) <= yawLimit) && wantedPitch >= minPitch && wantedPitch <= maxPitch;
+            // Converting an exact boundary direction back to mount space can lose a few ulps.
+            const float epsilon = 0.0001f;
+            if (Mathf.Abs(wantedPitch - clearancePitch) <= epsilon) wantedPitch = clearancePitch;
+            Vector2 limits = YawLimits(wantedPitch);
+            return wantedYaw >= limits.x - epsilon && wantedYaw <= limits.y + epsilon &&
+                   wantedPitch >= minPitch - epsilon && wantedPitch <= maxPitch + epsilon;
         }
 
         private bool IsClear(Vector3 origin, Vector3 direction, float distance)

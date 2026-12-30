@@ -11,7 +11,8 @@ Material:
   m_Shader: {fileID: 4800000, guid: 029ee195ba3f4becbafeb63666bb72a6, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords: []
+  m_ValidKeywords:
+  - _ENGINE_DAMAGE
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 1
@@ -23,6 +24,10 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
+    - _Scoria:
+        m_Texture: {fileID: 2800000, guid: 4a32062926437d444ab00bb3e1c30d80, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _MainTex:
         m_Texture: {fileID: 2800000, guid: 73acbb5f67f640cbb4a9c4bc235155da, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -37,6 +42,7 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _EngineDamage: 1
     - _Fill: 0.125
     m_Colors:
     - _EmissionColor: {r: 0.08, g: 1.65, b: 3.55, a: 1}

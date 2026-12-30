@@ -55,6 +55,9 @@ namespace SpaceAI2.Editor
             effects.SetPrefabs(Load("MuzzleFlash"), Load("HitHull"), Load("HitShield"), Load("HitSurface"),
                 Load("ExplosionShip"), Load("ExplosionMissile"), Load("EngineExhaust"), Load("MissileFlame"));
             effects.ShieldMaterial = AssetDatabase.LoadAssetAtPath<Material>(ShieldPath);
+            effects.BreachVent = Load("BreachVent");
+            effects.DriveRupture = Load("DriveRupture");
+            effects.ReactorRupture = Load("ReactorRupture");
             EditorUtility.SetDirty(effects);
             // The soft edge keeps missile smoke from reading as a flat ribbon up close.
             var missiles = Object.FindObjectOfType<MissileSystem>(true);

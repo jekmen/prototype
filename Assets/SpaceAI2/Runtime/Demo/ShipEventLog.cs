@@ -20,6 +20,7 @@ namespace SpaceAI2.Demo
         private readonly List<(SpaceShip ship, float time)> pending = new List<(SpaceShip, float)>();
         private readonly StringBuilder text = new StringBuilder();
         private GUIStyle style;
+        private Transform wreckOwner;
 
         public ChaseCamera Chase
         {
@@ -83,7 +84,19 @@ namespace SpaceAI2.Demo
 
         private void Update()
         {
-            if (chase != null && (Input.GetKeyDown(KeyCode.Tab) || chase.Target == null || !chase.Target.gameObject.activeInHierarchy)) FollowNext();
+            if (chase != null)
+            {
+                if (Input.GetKeyDown(KeyCode.Tab) || chase.Target == null) FollowNext();
+                else if (!chase.Target.gameObject.activeInHierarchy)
+                {
+                    if (chase.Target.TryGetComponent(out ShipEffects fx) && fx.Wreck != null)
+                    {
+                        wreckOwner = chase.Target;
+                        chase.Target = fx.Wreck;
+                    }
+                    else FollowNext();
+                }
+            }
             for (int i = pending.Count - 1; i >= 0; i--)
             {
                 (SpaceShip ship, float time) = pending[i];
@@ -102,7 +115,9 @@ namespace SpaceAI2.Demo
         {
             var ships = new List<SpaceShip>(spawns.Keys);
             if (ships.Count == 0) return;
-            int start = chase.Target != null ? ships.FindIndex(s => s.transform == chase.Target) : -1;
+            Transform previous = wreckOwner != null ? wreckOwner : chase.Target;
+            int start = previous != null ? ships.FindIndex(s => s.transform == previous) : -1;
+            wreckOwner = null;
             for (int step = 1; step <= ships.Count; step++)
             {
                 SpaceShip next = ships[(start + step + ships.Count) % ships.Count];

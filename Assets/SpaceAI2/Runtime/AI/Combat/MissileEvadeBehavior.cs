@@ -12,12 +12,12 @@ namespace SpaceAI2
         private const float BreakLead = 1.4f;
         private const float ShipResponse = 0.3f;
 
-        private string phase = "beam";
+        private bool breaking;
         private int missileId;
         private float breakAt;
         private Vector3 breakAxis;
 
-        public override string Name => "Evade " + phase;
+        public override string Name => breaking ? "Evade break" : "Evade beam";
         public override bool Urgent => true;
         public override float MaxTime => 20f;
 
@@ -47,7 +47,7 @@ namespace SpaceAI2
 
             if (c.MissileTimeToGo <= breakAt || breakAxis != Vector3.zero)
             {
-                phase = "break";
+                breaking = true;
                 if (breakAxis == Vector3.zero) breakAxis = ChooseBreakAxis(t, missile.Velocity);
                 // Constant turn axis: the full stick in one plane, which is the tightest the ship can turn.
                 Vector3 side = Vector3.Cross(breakAxis, t.forward);
@@ -55,7 +55,7 @@ namespace SpaceAI2
             }
             else
             {
-                phase = "beam";
+                breaking = false;
                 Vector3 los = (c.Ship.Position - missile.Position).normalized;
                 Vector3 beam = Vector3.ProjectOnPlane(t.forward, los);
                 if (beam.sqrMagnitude < 0.01f) beam = Vector3.ProjectOnPlane(t.up, los);
@@ -72,19 +72,13 @@ namespace SpaceAI2
         private static Vector3 ChooseBreakAxis(Transform t, Vector3 missileVelocity)
         {
             Vector3 path = missileVelocity.normalized;
-            Vector3[] pulls = { t.up, t.right, -t.right };
-            float[] rollCost = { 1f, 0.6f, 0.6f };
-            Vector3 best = t.up;
-            float bestScore = float.MinValue;
-            for (int i = 0; i < pulls.Length; i++)
-            {
-                float across = Vector3.ProjectOnPlane(pulls[i], path).magnitude;
-                float score = across * rollCost[i];
-                if (score <= bestScore) continue;
-                best = pulls[i];
-                bestScore = score;
-            }
-            return Vector3.Cross(t.forward, best).normalized;
+            // Left and right have identical projections and roll cost. Prefer the
+            // positive side on a tie, just as on entry to the break.
+            Vector3 up = t.up;
+            Vector3 right = t.right;
+            float vertical = Vector3.ProjectOnPlane(up, path).sqrMagnitude;
+            float lateral = Vector3.ProjectOnPlane(right, path).sqrMagnitude * (0.6f * 0.6f);
+            return Vector3.Cross(t.forward, lateral > vertical ? right : up).normalized;
         }
     }
 }

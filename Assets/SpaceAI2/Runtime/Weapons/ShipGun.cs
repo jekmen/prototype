@@ -53,14 +53,30 @@ namespace SpaceAI2
         /// <summary>Flak fuse in seconds; zero detonates at full range.</summary>
         public float FuseTime { get; set; }
 
-        public Vector3 FireDirection
+        // Read the banking model at the time of the solution and again at release.
+        private Transform CurrentMuzzle => muzzles != null && barrel < muzzles.Length ? muzzles[barrel] : null;
+
+        internal Vector3 LocalMuzzle
         {
             get
             {
-                Vector3 nose = ship.Motor.Body.rotation * Vector3.forward;
-                if (AimDirection.sqrMagnitude < 0.0001f) return nose;
-                return Vector3.RotateTowards(nose, AimDirection.normalized, gimbalAngle * Mathf.Deg2Rad, 0f);
+                Transform muzzle = CurrentMuzzle;
+                return muzzle != null ? transform.InverseTransformPoint(muzzle.position) : localMuzzles[barrel];
             }
+        }
+
+        internal Vector3 MuzzleOffset => ship.Motor.Body.rotation * LocalMuzzle;
+
+        public Vector3 FireDirection => ResolveDirection(ship.Motor.Body.rotation * Vector3.forward);
+
+        // The camera follows the interpolated airframe between physics ticks. Use its nose
+        // for the sight and HUD so the same gimbal limits apply in the displayed frame.
+        internal Vector3 SightDirection => ResolveDirection(transform.forward);
+
+        private Vector3 ResolveDirection(Vector3 nose)
+        {
+            if (AimDirection.sqrMagnitude < 0.0001f) return nose;
+            return Vector3.RotateTowards(nose, AimDirection.normalized, gimbalAngle * Mathf.Deg2Rad, 0f);
         }
 
         private void Awake()
@@ -92,10 +108,8 @@ namespace SpaceAI2
         private void Fire()
         {
             Rigidbody body = ship.Motor.Body;
-            // Muzzles may sit on the banking model, so their offset is read per shot rather than fixed at Awake.
-            Transform muzzle = muzzles != null && barrel < muzzles.Length ? muzzles[barrel] : null;
-            Vector3 local = muzzle != null ? transform.InverseTransformPoint(muzzle.position) : localMuzzles[barrel];
-            Vector3 origin = body.position + body.rotation * local;
+            Transform muzzle = CurrentMuzzle;
+            Vector3 origin = body.position + MuzzleOffset;
             barrel = (barrel + 1) % localMuzzles.Length;
 
             Vector3 direction = FireDirection;

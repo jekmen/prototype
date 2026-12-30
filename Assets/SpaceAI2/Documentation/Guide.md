@@ -5,10 +5,10 @@ defense, built to run hundreds of ships. Everything lives in the `SpaceAI2` name
 
 ## Quick start
 
-1. Open `Scenes/Quickstart` and press Play. In an asteroid field, a patrol wing and a pirate wing of six fight over two freighters on a trade route; a patrol cruiser with three fighters escorts the convoy and a pirate cruiser hunts it (see Factions). The feed at the top left comes from the ships'
+1. Open `Scenes/Quickstart` and press Play. Two wings of six fighters contest a trade route through an asteroid field. Bastion and three fighters escort two Meridian freighters. Reaver hunts the convoy. The feed at the top left comes from the ships'
    UnityEvents, F3 toggles the AI overlay, Tab switches the camera.
 2. Drop the prefabs from `Prefabs` into your own scene: `SpaceAI Systems` once per scene, then `Fighter`
-   (blue team), `Fighter Red`, `Player Fighter` or `Cruiser`. Change pilot, weapon, missile and team on the
+   (blue team), `Fighter Red`, `Player Fighter`, `Bastion`, `Reaver` or `Transport`. Change pilot, weapon, missile and team on the
    instance's `SpaceShip`.
 3. To make your own ship, select a model and run **Tools > SpaceAI2 > Create Ship From Model**, or add one component
    by hand:
@@ -75,7 +75,7 @@ brain.ForcedTarget = enemy;              // attack this ship while it lives
 brain.ForcedSubsystem = enemy.Subsystems[0];
 formation.Attack(capitalShip, TargetPriority.Engines);
 launcher.LockTarget = enemy; launcher.Launch();
-launcher.Lock(cruiser, cruiser.Subsystems[0]);  // missiles home on that part
+launcher.Lock(capitalShip, capitalShip.Subsystems[0]);  // missiles home on that part
 SpaceShip nearest = SpaceAIWorld.Instance.Registry.FindNearestEnemy(ship, 3000f);
 ```
 
@@ -115,7 +115,7 @@ ships). An **Escort** keeps station behind its charge. Combat interrupts an orde
 attacking it). `Defend` fights only ships that attack it or its charge. `Flee` never fights: it runs at full boost
 from enemies hunting it inside the **Flee Range** (or any enemy at close range), weaving under fire, and returns to
 its route once clear. `Passive` ignores enemies and keeps to its order, leaving them to its turrets; it suits large
-ships. The freighters in Quickstart fly a loop with `Passive`; the patrol cruiser escorts the first one, and three fighters escort the cruiser or the freighter.
+ships. In Quickstart the two freighters fly a loop with `Passive`. Bastion escorts the first freighter. Two fighters escort Bastion and a third escorts the freighter.
 
 ```csharp
 brain.FollowRoute(tradeRoute);          // from the nearest waypoint
@@ -172,8 +172,8 @@ Dogfight camera shows the split.
 
 ## Combat effects
 
-Effects live in `Content/Effects`. Particle System prefabs use Unity's built-in **Particles/Standard Unlit**
-shader. The shield uses `Shield.shader` for refraction. Vigil and Umbra use `ExhaustPlume.shader` and
+Effects live in `Content/Effects`. Standard particles use Unity's **Particles/Standard Unlit** shader.
+The explosions have dedicated particle shaders. The shield uses `Shield.shader` for refraction. Vigil and Umbra use `ExhaustPlume.shader` and
 `SlotExhaust.shader` respectively for the plasma and heat shimmer.
 
 | Prefab | Played for |
@@ -186,7 +186,8 @@ shader. The shield uses `Shield.shader` for refraction. Vigil and Umbra use `Exh
 | `EngineExhaust` | Default looping exhaust for each nozzle |
 | `Vigil Flash`, `Umbra Flash` | Patrol and pirate fighter cannon bursts, paired with the corresponding `Bolt` tracer materials |
 | `Vigil Exhaust`, `Umbra Exhaust` | Blue circular jets on patrol fighters and crimson slot jets on pirate fighters |
-| `Bastion Exhaust`, `Reaver Exhaust` | Blue annular jets and paired red sheets of plasma on the corvettes |
+| `Bastion Exhaust`, `Bastion Linear Exhaust`, `Reaver Exhaust` | Two blue annular jets and a rectangular centre jet on Bastion, paired red sheets of plasma on Reaver |
+| `Meridian Exhaust` | Three cyan annular jets, each linked to its own engine on Transport |
 | `MissileFlame` | Each missile and torpedo while its motor burns, scaled by the profile's **Width** and tinted with **Flame Color** |
 
 `CombatEffects` (one per scene) holds the prefab references, listens to `ProjectileSystem` and `MissileSystem`,
@@ -196,6 +197,24 @@ longer distance); **Max Per Effect** caps each pool and reuses the oldest copy. 
 With a `MissileFlame` prefab set, `CombatEffects` turns off `MissileSystem.DrawFlames`, the built-in flame and
 blast spheres. Missile smoke stays a `TrailRenderer`; the `SpaceAI Systems` prefab sets its **Trail Material** to
 `MissileTrail.mat`, a soft-edged particle material.
+
+The four missile profiles select their own meshes in `Content/Models`. `MissileHeat` uses Cinder,
+`MissileRadar` uses Vector, `MissileSwarm` uses Wisp and `Torpedo` uses Leviathan. Each mesh has
+one submesh and shares `Ordnance.mat` with GPU instancing enabled. `MissileSystem` fits the mesh to
+the profile's **Length**, preserves its proportions and batches active missiles by profile.
+
+**Prewarm Explosions** reserves copies of each explosion prefab over successive frames at startup.
+Set it to zero to grow the pools on demand. Tune the flash, 8 × 8 fire animation, ejecta and sparks on the
+prefabs. Both fire layers use frame blending. Keep the UV, UV2, AnimBlend, AgePercent and StableRandomX
+particle streams in that order. `ExplosionBurst` limits the light, refractive wave and detailed debris to
+**Detail Range** multiplied by the explosion scale.
+
+On fighter death, `ShipEffects` passes the banked hull pose and velocity to the effect. `ExplosionShip`
+matches the mesh on `ShipBank.Visual` to a baked wreck. Each wreck draws the fighter's exterior as one mesh
+with 13 independently moving sections. Debris is cosmetic and has no collision or damage. Generic explosions
+and fighters without a matching wreck use the particle layers alone. After editing the exterior LOD2, run
+**Tools → SpaceAI2 → Bake Fighter Wrecks** to update the two meshes. Keep the root particle duration divided
+by its simulation speed at least as long as **Debris Time** so the pool can track the entire effect.
 
 The ship prefabs store nozzle positions and shield dimensions on `ShipEffects`. For ships without this component,
 `SpaceShip` adds it at startup when the scene has `CombatEffects` and **Visual Effects** is enabled.
@@ -253,19 +272,19 @@ The corvette muzzle flashes and explosion prefabs are hand-tuned and are never r
 | `Fighter Red` | Pirate Umbra with forward gun rails. This variant replaces all three hull meshes, the material, cockpit, muzzle positions, cannon effects, exhaust settings and shield size |
 | `Player Fighter` | Patrol Vigil with `PlayerPilot`, a cannon, heat seekers, cockpit instruments and a `Cockpit Eye` camera point |
 | `Vigil Cockpit`, `Umbra Cockpit` | First-person interiors for the patrol and pirate airframes |
-| `Bastion` | 38 m patrol corvette with eight Sentinel turrets |
+| `Bastion` | 42.62 m patrol corvette with eight Sentinel turrets |
 | `Reaver` | 35 m pirate corvette with eight Ravager turrets |
 | `Sentinel Turret`, `Ravager Turret` | Reusable twin guns with independent targeting, recoil and subsystem damage |
-| `Cruiser` | 52 m cruiser with point defense, two flak and a twin main gun turrets, and three engines, each a subsystem |
-| `Transport` | 137 m freighter of the traders faction with four point defense turrets and an engine subsystem, `Passive` |
+| `Transport` | MF-47 Meridian, a 137.28 m Traders freighter with four Sentinel point defense turrets and three engines, `Passive` |
 
 | Scene | Shows | Keys |
 |---|---|---|
-| Quickstart | Patrol, pirates and traders as three factions in an asteroid field, two freighters on a route with escorts, a cruiser on each side, UnityEvents and faction changes feeding an event log, respawns, AI overlay | Tab, F3 |
-| Turret Strike | Six aces ordered to destroy only a cruiser's turrets, attack runs close along the hull; switch the priority to turrets, point defense, engines or hull, repair the cruiser | 1–4, R, Tab |
+| Quickstart | Six Vigil and six Umbra fighters, two Meridian freighters, Bastion as escort and Reaver as attacker. Includes an event log, respawns and an AI overlay. | Tab, F3 |
+| Turret Strike | Six aces attack Reaver. Switch priority between turrets, point defense, engines and hull. Repair the target or switch camera. | 1–4, R, Tab |
 | Corvette Duel | Bastion and Reaver follow opposing patrol routes. Tab changes ships and F3 toggles the AI overlay. Both ships respawn after destruction. | Tab, F3 |
+| Fighter Showcase | Inspect Vigil and Umbra side by side or select one fighter to view its cockpit and fire its guns. | 1–3, C, F, Space, H |
 | Dogfight | 10 v 10 among 300 asteroids. Spectate either side or take control of a fighter. Aces have radar missiles and veterans have heat seekers. | Tab, Shift+Tab, F, C, R |
-| Dogfight Player | The same fight with you in one of the blue seats, starting in the cockpit, and a red cruiser whose subsystems are marked on the HUD: point the nose at one to lock missiles on it | C, R |
+| Dogfight Player | Start in a Vigil cockpit. Reaver fights for the pirates. Point the nose at one of its HUD-marked subsystems to lock missiles on it. | C, R |
 
 `PlayerPilot` flies with a mouse stick (W/S throttle, Shift boost, A/D strafe, Q/E roll, Space recenters, Esc frees
 the cursor), fires the guns on the left button and launches a missile on the right. The seeker picks the enemy
@@ -307,30 +326,85 @@ Set **Instrument Sway** on either cockpit prefab to zero to disable this motion.
 stays aligned with the gun axis. `CockpitView.cginc` uses the pilot's local position for both the
 frame and instruments to preserve subpixel detail far from the world origin.
 
-### Corvettes
+### Corvettes and freighters
 
-Add one `SpaceAI Systems` prefab to the scene and assign a `ShipRoute` to each corvette's `CombatBrain`.
+Add one `SpaceAI Systems` prefab to the scene and assign a `ShipRoute` to each ship's `CombatBrain`.
 The pilots use `Passive` engagement to stay on their routes while the turrets select targets independently.
-Each deck carries two main guns for large ships and two smaller aft mounts for point defense. The four
-ventral mounts face down. Each turret is a nested prefab with its own `Subsystem` and two hitboxes.
+Each corvette deck carries two main guns and two smaller aft mounts for point defense. The Meridian
+has two point defense mounts on each deck, one facing forward and one aft. Each turret is a nested
+prefab with its own `Subsystem` and two hitboxes.
+
+In Quickstart, `Freighter` and `Freighter 2` use the `Transport` prefab and follow `Trade Route`.
+The twelve cargo containers share the hull's material and three LODs. Both outboard engines have
+240 HP each. The centre engine has 400 HP. Each turret has 150 HP.
+
+The shield absorbs damage first. On a direct hit, the struck subsystem takes the remaining damage.
+**Hull Share** passes a fraction of what the part absorbs to the hull. Damage beyond its remaining HP
+goes straight to the hull. A blast damages the hull and nearby parts, with falloff from the impact.
+A disabled turret stops firing. Each engine supplies one third of the thrust and turn authority on
+Bastion and Meridian, or one half on Reaver. Losing all engines leaves the ship drifting. Working guns can still fire.
+Repair a single engine with `Subsystem.Restore()` or all parts with `SpaceShip.RestoreSubsystems()`.
+
+Assign each **Nozzle Engines** slot on `ShipEffects` to the engine driving the matching nozzle.
+On Bastion, Reaver and Meridian a failure switches the affected drive to a torn housing with an
+exposed, cooling core. Repair switches it back and restarts its exhaust. The two versions share
+one hull renderer per LOD. Enable **Independent engine damage** on the hull material and keep
+**Generate Lightmap UVs** off. UV1.x is zero on fixed parts, +1 to +3 on intact parts and
+−1 to −3 on their replacements, in nozzle order. All three corners must use the same signed slot.
+UV1.y sets the heat of the exposed metal. **Damage effect scale** controls the scorch radius.
+The wreck baker carries the same data in UV3. Each breakup retains its own snapshot of the damage.
+
+`DriveRupture` ejects burning fuel and metal along local +Z at a failed drive or compartment.
+`BreachVent` supplies the smaller leaks. `ReactorRupture` follows the ship's orientation,
+spreads fuel along the spine and emits a radial shock front. Both rupture prefabs inherit the
+ship's velocity and use the explosion pool. Tune their timings and particle counts on the prefabs.
+Keep UV, AgePercent and StableRandomX in that order on the plasma and shock layers. **Detail Range**
+on each burst limits fragments, refraction, shock filaments, rolling gas and the spill light.
+
+At zero hull the ship leaves combat immediately. `CapitalBreakup` carries a visual snapshot along the
+last velocity vector. **Overload Time** controls the chain of compartment explosions before the reactor
+ruptures. **Debris Lifetime** controls the cooling and dispersal of the sections and turret mounts.
+The duel camera follows this sequence. Tab can switch to a live ship at any time.
+
+After changing either corvette's LOD1, run **Tools → SpaceAI2 → Bake Corvette Wrecks** to rebuild
+its 19 sections. For Meridian, run **Tools → SpaceAI2 → Bake Merchant Wreck** to rebuild the
+21 sections of `Meridian Wreck`. **Wreck Material** uses the ship's albedo
+and the **Heavy sections** shader variant. Large ships with subsystems and no fracture mesh
+still get the staged blasts and ejected guns.
 
 To reuse a turret, parent it to a ship with local +Y pointing away from the deck and +Z along its resting
 aim. Set **Role** and **Weapon** on the instance. The two **Sliding Barrels** are direct children of
 `Yaw/Pitch`. Place their origins at the muzzle tips in the resting pose. `ShipTurret` fires in array order
 and moves each barrel back along local Z. Leave the array empty to use barrel count, spacing and length.
 
+Set **Yaw Limit** for the maximum turn to either side and **Min Pitch** / **Max Pitch** for barrel
+elevation in degrees. Positive pitch points away from the deck, including on ventral mounts.
+Under **Deck clearance**, **Left Yaw Stop** and **Right Yaw Stop** restrict travel toward local
+−X and +X below **Clearance Pitch**. The barrels must rise to this angle before swinging over an
+obstruction and turn clear before lowering. Set it above **Max Pitch** for permanent side stops.
+Leave both stops at 180° for an unobstructed mount. Select the turret in Scene view to see its arcs.
+
 The hull and each turret have separate three-level LOD groups. Triangle counts for a turret include both
-barrels. All levels share one set of base color, normal and mask maps per model.
+barrels. Hull counts include the intact and damaged drive geometry in the mesh. All levels share
+one set of base color, normal and mask maps per model.
 
 | Model | LOD0 | LOD1 | LOD2 | Maps |
 |---|---:|---:|---:|---:|
-| Bastion hull | 87,008 | 19,500 | 6,200 | 4K |
-| Reaver hull | 64,560 | 19,500 | 6,200 | 4K |
+| Bastion hull | 52,099 | 14,672 | 5,650 | 4K |
+| Reaver hull | 42,349 | 15,744 | 6,425 | 4K |
+| Meridian hull | 52,223 | 15,631 | 4,997 | 4K |
 | Sentinel turret | 12,988 | 2,822 | 808 | 2K |
 | Ravager turret | 15,152 | 2,820 | 808 | 2K |
 
-Each `ShipEffects` component places two exhausts at the nozzle positions in ship space.
-`CorvetteExhaust.shader` draws three arcs of plasma around Bastion's central spike. On Reaver, **Split chevron**
+Bastion's prefab scales the hull and turret mounts uniformly by 1.2. Keep the nozzle positions and shield
+dimensions in model space. The profile's 23.2 m avoidance radius is in world space.
+
+Reaver is 35.12 m long at unit scale. Its 19.1 m profile radius includes the swept tips of the engine
+shrouds. The hooked nose has a separate lower collider. The eight Ravager mounts and the split exhaust
+outlets retain their original positions.
+
+`ShipEffects` places three exhausts on Bastion. The two outer drives use three plasma arcs each, aligned with
+the curved petals. The centre nozzle uses the rectangular `Bastion Linear Exhaust`. On Reaver, **Split chevron**
 starts two sheets of plasma at the angled lips of each nozzle and merges them downstream. Adjust
 **Heat refraction** and **Shock cells** on the corresponding plasma material to tune the wake.
 

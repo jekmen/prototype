@@ -68,8 +68,42 @@ namespace SpaceAI2.Demo
             Panel(x, y, distance, radians);
             float side = Mathf.Sign(x);
             Mount(new Vector3(side * .421f, -.21f, .39f),
-                Quaternion.AngleAxis(.175f * Mathf.Rad2Deg, Vector3.right) *
-                Quaternion.AngleAxis(side * .435f * Mathf.Rad2Deg, Vector3.up));
+                Quaternion.AngleAxis(.25f * Mathf.Rad2Deg, Vector3.right) *
+                Quaternion.AngleAxis(side * .562f * Mathf.Rad2Deg, Vector3.up));
+            origin += new Vector3(side * .003f, 0, .017f);
+        }
+
+        public void Brow()
+        {
+            // Centre of the identification plate, just above the pilot's line of sight.
+            origin = new Vector3(0, .2838f, .4012f);
+            right = Vector3.right * .00068f;
+            down = new Vector3(0, -.866f, .5f) * .00068f;
+        }
+
+        // The two angled panels are mirrored about the seat. Dimensions are local metres.
+        public void SidePanel(int side)
+        {
+            var normal = new Vector3(.37f, -.226f, .425f).normalized;
+            Vector3 across = Vector3.Cross(Vector3.up, normal).normalized;
+            Vector3 up = Vector3.Cross(normal, across);
+            Quaternion roll = Quaternion.AngleAxis(.128f * Mathf.Rad2Deg, normal);
+            across = roll * across;
+            up = roll * up;
+            origin = new Vector3(.377f, -.230f, .372f) + across * .024f + up * .019f - normal * .0075f;
+            right = across * (side * .000657f);
+            down = up * -.000657f;
+            origin.x *= side;
+            right.x *= side;
+            down.x *= side;
+        }
+
+        // The small inboard screen lies on the right arm console, facing up and in.
+        public void EnginePanel()
+        {
+            origin = new Vector3(.3772f, -.329f, .022f);
+            right = Vector3.back * .001f;
+            down = new Vector3(-.000761f, -.000648f, 0);
         }
 
         private void Mount(Vector3 pivot, Quaternion rotation)
