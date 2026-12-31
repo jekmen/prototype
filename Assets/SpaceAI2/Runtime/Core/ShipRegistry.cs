@@ -34,6 +34,16 @@ namespace SpaceAI2
             foreach (Collider collider in colliderScratch) shipColliders.Remove(collider.GetInstanceID());
         }
 
+        // Keep batched physics queries on the same numeric keys as the collider index.
+        internal static int ColliderId(RaycastHit hit)
+        {
+#if UNITY_6000_3_OR_NEWER
+            return hit.colliderEntityId;
+#else
+            return hit.colliderInstanceID;
+#endif
+        }
+
         public bool IsShipCollider(int colliderInstanceId) => shipColliders.ContainsKey(colliderInstanceId);
 
         public bool TryGetShipByCollider(int colliderInstanceId, out SpaceShip ship) => shipColliders.TryGetValue(colliderInstanceId, out ship);

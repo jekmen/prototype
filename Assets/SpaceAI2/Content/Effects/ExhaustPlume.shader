@@ -2,6 +2,7 @@ Shader "SpaceAI2/Effects/Exhaust Plume"
 {
     Properties
     {
+        [NoScaleOffset] _Flow ("Turbulence (RG)", 2D) = "gray" {}
         [HDR] _Core ("Hot core", Color) = (0.65,0.96,1,1)
         [HDR] _Edge ("Outer plasma", Color) = (0.11,0.48,1,1)
         _Intensity ("Intensity", Range(0,4)) = 1
@@ -28,7 +29,7 @@ Shader "SpaceAI2/Effects/Exhaust Plume"
             #pragma target 3.0
             #include "UnityCG.cginc"
 
-            sampler2D _SpaceExhaustBackground;
+            sampler2D _SpaceExhaustBackground, _Flow;
             float4 _SpaceExhaustBackground_TexelSize;
             half4 _Core, _Edge;
             float _Intensity, _Distortion, _Cells, _Thrust, _Phase, _Fade;
@@ -52,20 +53,11 @@ Shader "SpaceAI2/Effects/Exhaust Plume"
                 return o;
             }
 
-            float2 hash(float2 p)
+            // Sample the same tile as the larger drives. Recenter its two flow channels
+            // so the wake has no preferred direction and let mipmaps filter distant jets.
+            float2 turbulence(float2 p)
             {
-                float3 q = frac(p.xyx * float3(0.1031, 0.1030, 0.0973));
-                q += dot(q, q.yzx + 33.33);
-                return frac((q.xx + q.yz) * q.zy) * 2 - 1;
-            }
-
-            float2 noise(float2 p)
-            {
-                float2 cell = floor(p);
-                float2 f = frac(p);
-                f = f * f * (3 - 2 * f);
-                return lerp(lerp(hash(cell), hash(cell + float2(1,0)), f.x),
-                            lerp(hash(cell + float2(0,1)), hash(cell + 1), f.x), f.y);
+                return clamp((tex2D(_Flow, p / 16.0).rg - 0.467) * 2.7, -1.0, 1.0);
             }
 
             half4 frag(v2f i) : SV_Target
@@ -81,9 +73,9 @@ Shader "SpaceAI2/Effects/Exhaust Plume"
 
                 float time = _Time.y + _Phase * 23;
                 float2 flowUV = nearAxis.xy * 4.2 + float2(nearAxis.z * 8 - time * 7.3, nearAxis.z * 2 + time * 0.7);
-                float2 eddy = noise(flowUV);
-                float2 flow = eddy + 0.52 * noise(flowUV * 2.43 + eddy * 0.85 + time * 1.8);
-                float2 ripple = flow + 0.37 * noise(flowUV * 4.3 + flow * 1.8 - time);
+                float2 eddy = turbulence(flowUV);
+                float2 flow = eddy + 0.52 * turbulence(flowUV * 2.43 + eddy * 0.85 + time * 1.8);
+                float2 ripple = flow + 0.37 * turbulence(flowUV * 4.3 + flow * 1.8 - time);
                 float pulse = 1 + sin(time * 21) * 0.025 + eddy.x * 0.04;
                 float shock = _Cells * 6.283185 * (0.87 + _Thrust * 0.13);
                 float jitter = 0.08 * sin(time * 9) + 0.12 * eddy.y;

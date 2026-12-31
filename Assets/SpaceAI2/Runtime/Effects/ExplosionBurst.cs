@@ -38,7 +38,7 @@ namespace SpaceAI2
             particles = GetComponent<ParticleSystem>();
             if (debris != null)
             {
-                filter = debris.GetComponent<MeshFilter>();
+                if (!debris.TryGetComponent(out filter)) filter = debris.gameObject.AddComponent<MeshFilter>();
                 properties = new MaterialPropertyBlock();
             }
             if (spill != null) peak = spill.intensity;

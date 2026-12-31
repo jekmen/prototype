@@ -9,7 +9,7 @@ SpaceAI 2 is a rewrite. Its API is not compatible with 1.x: the two can live in 
 |---|---|
 | `SA_ShipController` on the ship, everything else created at runtime by reflection | `SpaceShip` with profile references; it adds real components you can see and tweak |
 | Settings in `SA_ShipConfigurationManager` assets, but ships run from XML in `StreamingAssets/Configurations` | ScriptableObject profiles used directly at runtime; no XML, no file copying in builds |
-| `GroupType` enum (`Enemy`, `Player`) + `GroupTypesToAction` | `SpaceShip.Team` (int); any other team is hostile |
+| `GroupType` enum (`Enemy`, `Player`) + `GroupTypesToAction` | `SpaceShip.Faction` and faction relations, with `Team` as a fallback if either side has no faction |
 | `SA_EventsBus` with `SA_ShipRegistryEvent`, `SA_ShipUnRegisterEvent`, target request events | Direct calls and per-ship events: UnityEvents on `SpaceShip`, C# events on the components |
 | `SA_Manager` required in the scene: targeting, spawning, death cleanup, bullet pool | `SpaceAIWorld`, `ProjectileSystem`, `MissileSystem`, created on demand; spawning is yours |
 | FSM with three states (Idle, Attack, Turn) | Utility AI with eleven scored behaviors, pilot skill profiles, formations |
@@ -83,10 +83,10 @@ from `Profiles/Fighter`, `Profiles/Bastion`, `Profiles/Reaver` or `Profiles/Tran
 
 ## Steps
 
-1. Import SpaceAI 2 next to 1.x.
+1. Back up the project or create a migration branch. Import SpaceAI 2 next to 1.x.
 2. For each ship model: **Tools > SpaceAI2 > Create Ship From Model**, pick profiles. Copy speeds, hull and shield
    from the old configuration into a new `ShipProfile` using the table above; reuse muzzle positions by moving the
    generated muzzle transforms.
-3. Replace `SA_EventsBus` listeners with the ship's events, and `GroupType` checks with `Team`.
+3. Replace `SA_EventsBus` listeners with the ship's events, and `GroupType` checks with `ship.IsEnemy(other)` or `ship.IsAlly(other)`.
 4. Replace `SA_Manager` spawning with your spawner; remove `SA_Manager` from scenes that only use SpaceAI 2 ships.
-5. Delete `Assets/SpaceAI` and `StreamingAssets/Configurations` once no scene uses them.
+5. Test the converted scenes and build the player. Check scripts, prefabs and runtime file paths for remaining dependencies on 1.x. Remove only obsolete 1.x files from `Assets/SpaceAI` and `StreamingAssets/Configurations`. Keep any shared or custom configuration files.

@@ -92,7 +92,7 @@ namespace SpaceAI2
             get
             {
                 if (instance != null) return instance;
-                instance = FindObjectOfType<ProjectileSystem>();
+                instance = FindFirstObjectByType<ProjectileSystem>();
                 if (instance == null) instance = new GameObject(nameof(ProjectileSystem)).AddComponent<ProjectileSystem>();
                 return instance;
             }
@@ -276,8 +276,9 @@ namespace SpaceAI2
             for (int h = 0; h < MaxHits; h++)
             {
                 hit = results[index * MaxHits + h];
-                if (hit.colliderInstanceID == 0) break;
-                registry.TryGetShipByCollider(hit.colliderInstanceID, out ship);
+                int colliderId = ShipRegistry.ColliderId(hit);
+                if (colliderId == 0) break;
+                registry.TryGetShipByCollider(colliderId, out ship);
                 if (ship != null && ship == owner) continue;
                 return true;
             }
@@ -294,7 +295,7 @@ namespace SpaceAI2
             SpaceShip nearestShip = null;
             for (int i = 0; i < hits; i++)
             {
-                registry.TryGetShipByCollider(laserHits[i].colliderInstanceID, out SpaceShip ship);
+                registry.TryGetShipByCollider(ShipRegistry.ColliderId(laserHits[i]), out SpaceShip ship);
                 if (ship != null && ship == owner) continue;
                 if (nearest >= 0 && laserHits[i].distance >= laserHits[nearest].distance) continue;
                 nearest = i;

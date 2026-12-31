@@ -21,7 +21,7 @@ Shader "SpaceAI2/Skybox/Space"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #pragma target 3.0
+            #pragma target 3.5
             #include "UnityCG.cginc"
 
             sampler2D _MainTex;
@@ -46,21 +46,25 @@ Shader "SpaceAI2/Skybox/Space"
                 return o;
             }
 
-            // Hash without sine (Dave Hoskins): stable on GPUs where sin() loses precision.
-            float3 Hash33(float3 p)
+            // Each layer fits inside a 1024-cell cube. Key the appearance and offset
+            // to integer sky cells so camera motion never shifts a star within its cell.
+            float3 starSample(uint cell, uint seed)
             {
-                p = frac(p * float3(0.1031, 0.1030, 0.0973));
-                p += dot(p, p.yxz + 33.33);
-                return frac((p.xxy + p.yxx) * p.zyx);
+                uint3 lanes = (cell + seed) * uint3(741103597u, 1327217873u, 1580030173u);
+                lanes ^= lanes >> 15;
+                lanes *= uint3(15485863u, 433494437u, 982451653u);
+                return float3(lanes >> 8) * (1.0 / 16777216.0);
             }
 
             // One star per occupied cell of a 3D grid; the size is set in screen pixels so stars stay sharp at any resolution.
             half3 StarLayer(float3 dir, float scale, half density, half brightness, float pixel)
             {
                 float3 cell = floor(dir * scale);
-                float3 h = Hash33(cell);
+                uint3 index = (uint3)(cell + 512.0);
+                uint id = index.x + (index.y << 10) + (index.z << 20);
+                float3 h = starSample(id, 3911u);
                 if (h.x > density) return 0;
-                float3 star = normalize(cell + 0.25 + 0.5 * Hash33(cell + 17.13));
+                float3 star = normalize(cell + 0.25 + 0.5 * starSample(id, 725983u));
                 float3 offset = dir - star;
                 float sigma = pixel * _StarSize;
                 half glow = exp(-dot(offset, offset) / (2.0 * sigma * sigma));

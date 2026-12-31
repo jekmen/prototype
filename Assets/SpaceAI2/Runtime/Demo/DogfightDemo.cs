@@ -152,7 +152,7 @@ namespace SpaceAI2.Demo
             {
                 body.position = position;
                 body.rotation = rotation;
-                body.velocity = capital >= 0 ? Vector3.zero : rotation * Vector3.forward * ship.Motor.Profile.CruiseSpeed;
+                ship.Motor.Velocity = capital >= 0 ? Vector3.zero : rotation * Vector3.forward * ship.Motor.Profile.CruiseSpeed;
                 body.angularVelocity = Vector3.zero;
             }
             ship.gameObject.SetActive(true);
@@ -165,14 +165,14 @@ namespace SpaceAI2.Demo
             elapsed += Time.deltaTime;
             if (player == null)
             {
-                if (UnityEngine.Input.GetKeyDown(KeyCode.F)) TogglePilot();
-                if (manualPilot == null && UnityEngine.Input.GetKeyDown(KeyCode.Tab))
+                if (FlightInput.GetKeyDown(KeyCode.F)) TogglePilot();
+                if (manualPilot == null && FlightInput.GetKeyDown(KeyCode.Tab))
                 {
-                    bool otherTeam = UnityEngine.Input.GetKey(KeyCode.LeftShift) || UnityEngine.Input.GetKey(KeyCode.RightShift);
+                    bool otherTeam = FlightInput.GetKey(KeyCode.LeftShift) || FlightInput.GetKey(KeyCode.RightShift);
                     ShowView(NextView(otherTeam));
                 }
             }
-            if (UnityEngine.Input.GetKeyDown(KeyCode.R)) ResetStats();
+            if (FlightInput.GetKeyDown(KeyCode.R)) ResetStats();
 
             foreach (CombatBrain brain in brains)
             {

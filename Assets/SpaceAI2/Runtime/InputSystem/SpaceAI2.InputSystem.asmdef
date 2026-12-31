@@ -1,0 +1,20 @@
+{
+    "name": "SpaceAI2.InputSystem",
+    "rootNamespace": "SpaceAI2",
+    "references": [
+        "SpaceAI2",
+        "Unity.InputSystem"
+    ],
+    "defineConstraints": [
+        "SPACEAI_INPUT_SYSTEM",
+        "ENABLE_INPUT_SYSTEM",
+        "!ENABLE_LEGACY_INPUT_MANAGER"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.inputsystem",
+            "expression": "1.0.0",
+            "define": "SPACEAI_INPUT_SYSTEM"
+        }
+    ]
+}

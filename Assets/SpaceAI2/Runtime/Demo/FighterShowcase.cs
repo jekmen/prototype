@@ -45,29 +45,30 @@ namespace SpaceAI2.Demo
 
         private void Update()
         {
-            if (Input.GetKeyDown(KeyCode.Alpha1)) Select(1);
-            if (Input.GetKeyDown(KeyCode.Alpha2)) Select(2);
-            if (Input.GetKeyDown(KeyCode.Alpha3)) Select(0);
-            if (Input.GetKeyDown(KeyCode.H))
+            if (FlightInput.GetKeyDown(KeyCode.Alpha1)) Select(1);
+            if (FlightInput.GetKeyDown(KeyCode.Alpha2)) Select(2);
+            if (FlightInput.GetKeyDown(KeyCode.Alpha3)) Select(0);
+            if (FlightInput.GetKeyDown(KeyCode.H))
                 hintUntil = Time.unscaledTime < hintUntil ? 0f : float.PositiveInfinity;
-            if (Input.GetKeyDown(KeyCode.C))
+            if (FlightInput.GetKeyDown(KeyCode.C))
             {
                 if (selection == 0) Select(1);
                 pilot.enabled = !pilot.enabled;
                 pilot.SetCockpitView(pilot.enabled);
             }
-            Fire(Input.GetKey(KeyCode.F));
+            Fire(FlightInput.GetKey(KeyCode.F));
             if (pilot.enabled) return;
 
-            if (Input.GetKeyDown(KeyCode.Space)) rotating = !rotating;
-            if (Input.GetMouseButton(0))
+            if (FlightInput.GetKeyDown(KeyCode.Space)) rotating = !rotating;
+            if (FlightInput.GetKey(KeyCode.Mouse0))
             {
                 rotating = false;
-                yaw += Input.GetAxisRaw("Mouse X") * 4f;
-                pitch = Mathf.Clamp(pitch - Input.GetAxisRaw("Mouse Y") * 3f, -89, 89);
+                Vector2 mouse = FlightInput.MouseDelta;
+                yaw += mouse.x * 4f;
+                pitch = Mathf.Clamp(pitch - mouse.y * 3f, -89, 89);
             }
             if (rotating) yaw += 9 * Time.unscaledDeltaTime;
-            distance = Mathf.Clamp(distance * Mathf.Exp(-.12f * Input.mouseScrollDelta.y), 3f, 160f);
+            distance = Mathf.Clamp(distance * Mathf.Exp(-.12f * FlightInput.Scroll), 3f, 160f);
             Orbit();
         }
 

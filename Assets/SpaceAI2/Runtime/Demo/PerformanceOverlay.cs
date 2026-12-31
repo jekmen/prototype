@@ -37,7 +37,7 @@ namespace SpaceAI2.Demo
 
         private void OnEnable()
         {
-            hud = FindObjectOfType<FlightHud>();
+            hud = FindFirstObjectByType<FlightHud>();
             scriptsUpdate = ProfilerRecorder.StartNew(ProfilerCategory.Scripts, "Update.ScriptRunBehaviourUpdate");
             scriptsFixed = ProfilerRecorder.StartNew(ProfilerCategory.Scripts, "FixedUpdate.ScriptRunBehaviourFixedUpdate");
             physics = ProfilerRecorder.StartNew(ProfilerCategory.Physics, "FixedUpdate.PhysicsFixedUpdate");

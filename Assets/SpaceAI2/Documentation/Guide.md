@@ -1,28 +1,42 @@
-# SpaceAI 2 — Guide
+# SpaceAI 2 | User guide
 
-Space combat AI for Unity 2022.3+: physics flight, dogfighting, formations, guns, turrets, missiles and point
-defense, built to run hundreds of ships. Everything lives in the `SpaceAI2` namespace.
+SpaceAI 2 provides flight control, combat decision-making, formations, turrets, projectiles, missiles and ship damage for Unity. This documentation uses paths relative to `Assets/SpaceAI2`. For an existing 1.x project, see [Migration.md](Migration.md).
+
+## Installation
+
+1. Start with a **3D Built-in Render Pipeline** project. The demonstration shaders target Built-in. URP and HDRP would require a material and effects port. Use **Linear** color space for the intended lighting. The sky and fighter materials require shader model 3.5. The tested graphics API is Direct3D 11.
+2. Import the whole `Assets/SpaceAI2` folder, including its profiles and meta files. Keep this location for the ship wizard and effect baking tools. No external post-processing package is required.
+3. In **Project Settings → Player → Active Input Handling**, use the input setup below. Restart Unity if prompted. Click the Game view before using keys.
+4. Open `Scenes/Quickstart.unity` and press Play. Two wings of six fighters contest a trade route. Bastion and three of the fighters escort two Meridian freighters. Reaver hunts the convoy. Look for an event feed in the upper left. Press Tab to change ships and F3 to toggle the AI overlay.
+
+| Environment | Setup |
+| --- | --- |
+| Tested desktop editors | Unity 2022.3.62f3 and 6000.3.9f1 on Windows. The desktop builds target Windows x86-64. |
+| Input Manager (Old) or Both | Uses `UnityEngine.Input` and the standard Mouse X and Mouse Y axes. Keep those axes in the Input Manager. |
+| Input System Package (New) | Install Unity's Input System package. Tested with 1.14.0, keyboard and mouse, processing events in Dynamic Update. The optional `SpaceAI2.InputSystem` assembly registers the backend at startup. No input action asset is required. |
+| Optional tests | With Unity Test Framework installed, open Test Runner → EditMode and run `SpaceAI2.Tests`. No test framework is required to play or build the demos. |
+
+Both input paths use the existing keyboard and mouse bindings. Key codes refer to physical keys in the new backend. For a gamepad or custom actions, drive `ShipMotor.Input` and the weapons directly with a controller of your own.
 
 ## Quick start
 
-1. Open `Scenes/Quickstart` and press Play. Two wings of six fighters contest a trade route through an asteroid field. Bastion and three fighters escort two Meridian freighters. Reaver hunts the convoy. The feed at the top left comes from the ships'
-   UnityEvents, F3 toggles the AI overlay, Tab switches the camera.
-2. Drop the prefabs from `Prefabs` into your own scene: `SpaceAI Systems` once per scene, then `Fighter`
-   (blue team), `Fighter Red`, `Player Fighter`, `Bastion`, `Reaver` or `Transport`. Change pilot, weapon, missile and team on the
-   instance's `SpaceShip`.
-3. To make your own ship, select a model and run **Tools > SpaceAI2 > Create Ship From Model**, or add one component
-   by hand:
-   - Add `SpaceShip` to an empty GameObject with your model as a child (nose along +Z).
-   - Assign a **Ship profile**. With a profile assigned the ship adds and configures the rest itself:
-     `Rigidbody`, `ShipMotor`, a collider (if it has none), `ShipHealth`, `ShipGun`, `MissileLauncher`,
-     and `AIPilot` + `CombatBrain` or `PlayerPilot`, depending on **Control**.
-   - Pick a **Pilot** (skill), **Weapon** and **Missile** profile. Empty weapon or missile = no gun or launcher.
-   - Set **Team**. Ships on different teams fight each other.
-4. Press Play. The scene services (`SpaceAIWorld`, `ProjectileSystem`, `MissileSystem`) are created on demand; the
-   `SpaceAI Systems` prefab and the wizard add them up front with tracer, trail and effect assets assigned.
+1. Add one `Prefabs/SpaceAI Systems` and one active camera with an Audio Listener. Place `Fighter` and `Fighter Red` a few hundred metres apart. The supplied Patrol and Pirates factions start hostile. Press Play to watch them engage.
+2. To create a ship, select a model and use **Tools → SpaceAI2 → Create Ship From Model**, or add `SpaceShip` to an empty GameObject and parent the model under it with the nose along +Z.
+3. Assign a ship profile and choose **Control**. Setup configures the motor and Rigidbody, fits a default collider if needed and adds health when **Destructible** is on. AI adds `AIPilot` and `CombatBrain`. Player adds `PlayerPilot`.
+4. Choose the pilot, weapon and missile profiles. **Apply setup** assigns profiles to the forward gun and launcher. Clearing a weapon or missile field disarms that component and keeps its muzzle or rail transforms. The component remains available for rearming. Turrets have their own loadout.
+5. Assign factions, or leave them empty and use **Team**. With both factions assigned, their relationship determines hostility. If either ship lacks a faction, distinct team numbers are hostile. Two Patrol fighters stay allied when only their team numbers differ.
 
-Setup never removes components: switching Control from AI to Player leaves the AI components for you to delete.
-A ship without a profile on `SpaceShip` is configured entirely by hand.
+Setup runs in `Awake` and from the inspector. After editing profiles in code, call `ship.ApplySetup()`. Changing **Control** keeps the previous controller components. Disable or remove the previous controller before flying with the new one. Set the **Pilot** profile on `SpaceShip` to change AI skill. When assigned, this value takes precedence over the local `AIPilot` profile at setup. For fully manual configuration, leave the ship profile on `SpaceShip` empty and configure the individual components. The scene services can be created on demand. The supplied systems prefab also assigns the tracer, trail, audio and effect assets.
+
+### Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Pink hulls or an absent shield | Check that Graphics and the active Quality level both use Built-in, then reimport the complete folder. |
+| A ship has no thrust after a repair | Restore its engine subsystems as well as hull health. See [Corvettes and freighters](#corvettes-and-freighters). |
+| Keys do nothing | Focus the Game view and check Active Input Handling. Press F in Dogfight to take the controls. Click to recapture the mouse after Escape. |
+| Missing sound or doubled sound | Keep one enabled Audio Listener and one systems prefab. Check the Combat Sounds asset and mixer routing. |
+| Camera stays fixed in your own scene | The two fighter prefabs supply ship logic. Add a `ChaseCamera` and assign its target, or use your own camera rig. |
 
 ## Create Ship From Model
 
@@ -82,15 +96,16 @@ the last enemy together. Large ships can draw several attackers on separate appr
 
 ## Scripting
 
-```csharp
-using SpaceAI2;
+These fragments assume `using UnityEngine` and `using SpaceAI2`. Use them in a method after initialization with references to your ships, their components and the desired profiles. The orders below are alternatives. Each new order replaces the previous one.
 
-ship.Team = 1;
+```csharp
+ship.Team = 1;                         // team fallback when a faction is absent
 brain.ForcedTarget = enemy;              // attack this ship while it lives
-brain.ForcedSubsystem = enemy.Subsystems[0];
+brain.ForcedSubsystem = enemy != null && enemy.Subsystems.Count > 0 ? enemy.Subsystems[0] : null;
 formation.Attack(capitalShip, TargetPriority.Engines);
-launcher.LockTarget = enemy; launcher.Launch();
-launcher.Lock(capitalShip, capitalShip.Subsystems[0]);  // missiles home on that part
+var part = capitalShip != null && capitalShip.Subsystems.Count > 0 ? capitalShip.Subsystems[0] : null;
+launcher.Lock(capitalShip, part);        // null part targets the whole ship
+if (capitalShip != null && launcher.CanLaunch) launcher.Launch();
 SpaceShip nearest = SpaceAIWorld.Instance.Registry.FindNearestEnemy(ship, 3000f);
 ```
 
@@ -100,8 +115,7 @@ A `Faction` asset (**Create > SpaceAI2 > Faction**) names a side. Put it in the 
 one faction never fight each other; toward other factions each asset sets a **Default Stance** and per-faction
 **Relations** (hostile, neutral or friendly). When two factions list each other differently, the less friendly
 stance wins. AI ships attack only hostile ships, guard friendly ones and leave neutrals alone, so a neutral
-faction with `CombatBrain` just patrols until something attacks it. Ships without a faction use **Team**: different
-teams fight.
+faction with `CombatBrain` just patrols until something attacks it. When either ship lacks a faction, different teams fight.
 
 **When Attacked** decides what a faction does when a ship that is not its enemy damages one of its ships:
 `AttackerShip` makes that one ship an enemy of the whole faction until it is disabled (or `Factions.Forgive`),
@@ -183,9 +197,7 @@ can also be called directly, e.g. by a networking layer.
 
 `SpaceAIWorld` updates all pilots from one `Update`, ships are read through per-frame snapshots, target scoring and
 traffic checks are cached and staggered, and projectiles and missiles are plain arrays stepped by one system each.
-With 100 v 100 ships, 300 asteroids and half the fighters carrying missiles, the AI costs about 4 ms per frame and
-projectiles and missiles under 1 ms together in a release build of the editor scripts. `PerformanceOverlay` on the
-Dogfight camera shows the split.
+To measure your target hardware, start with the supplied Dogfight scene (ten fighters per side). Use a standalone Development Build and attach the Unity Profiler with Deep Profiling off. Let the pools warm for 15 seconds, then record 60 seconds from the same camera at a fixed resolution, quality level and frame cap. Repeat three times. Record CPU, GPU, editor version, active ships, median and 95th-percentile frame times, GC allocations and the physics cost. Compare changes using the same settings. The camera's `PerformanceOverlay` separates AI, projectile and missile time. Rendering, physics and other scripts also contribute to the total frame cost.
 
 ## Combat effects
 
@@ -217,7 +229,10 @@ blast spheres. Missile smoke stays a `TrailRenderer`; the `SpaceAI Systems` pref
 
 ### Combat audio
 
-The demo scenes use `Profiles/Combat Sounds.asset` on `CombatEffects`. Assign one active
+The demo scenes use `Profiles/Combat Sounds.asset` on `CombatEffects`. The 12 clips are 16-bit mono PCM. Seven original weapon clips use 44.1 kHz.
+Five play on firing. The other two play on shield and hull or surface impacts.
+The rocket launch, three explosions and four-second engine loop use 48 kHz. Only the engine loops.
+Assign one active
 `AudioListener` to the main camera. Each event has a clip, volume, pitch and audible range in metres.
 Clear a clip to silence that event or clear **Sounds** on the scene component to disable combat audio.
 **Output** optionally routes all sounds to an Audio Mixer group.
@@ -290,7 +305,7 @@ The volume fades out at **Detail Distance** (150 m by default). Particles contin
 
 Edit the prefabs directly to change the look. **Tools > SpaceAI2 > Build Effect Prefabs** regenerates the default
 muzzle flash, hits, exhaust, missile flame and trail material. It creates the shield material if missing.
-The corvette muzzle flashes and explosion prefabs are hand-tuned and are never rebuilt.
+The effect builder preserves the authored corvette muzzle flashes and explosion prefabs.
 `CombatEffects` is part of the `SpaceAI Systems` prefab; the Create Ship wizard adds it to any scene with weapons.
 
 ## Prefabs and demo scenes
@@ -299,9 +314,9 @@ The corvette muzzle flashes and explosion prefabs are hand-tuned and are never r
 |---|---|
 | `SpaceAI Systems` | `SpaceAIWorld`, `ProjectileSystem`, `MissileSystem`, `CombatEffects`, one per scene |
 | `Fighter` | Patrol Vigil with twin side guns and a veteran AI pilot |
-| `Fighter Red` | Pirate Umbra with forward gun rails. This variant replaces all three hull meshes, the material, cockpit, muzzle positions, cannon effects, exhaust settings and shield size |
+| `Fighter Red` | Pirate Umbra with forward gun rails. This variant changes the airframe, materials, instruments, muzzle positions, firing effects, exhaust and shield |
 | `Player Fighter` | Patrol Vigil with `PlayerPilot`, a cannon, heat seekers, cockpit instruments and a `Cockpit Eye` camera point |
-| `Vigil Cockpit`, `Umbra Cockpit` | First-person interiors for the patrol and pirate airframes |
+| `Ordnance/Cinder`, `Vector`, `Wisp`, `Leviathan` | Renderable missile models for hangar displays or custom launch rails. In flight the simulation draws the profile meshes in batches. |
 | `Bastion` | 42.62 m patrol corvette with eight Sentinel turrets |
 | `Reaver` | 35 m pirate corvette with eight Ravager turrets |
 | `Sentinel Turret`, `Ravager Turret` | Reusable twin guns with independent targeting, recoil and subsystem damage |
@@ -310,10 +325,10 @@ The corvette muzzle flashes and explosion prefabs are hand-tuned and are never r
 | Scene | Shows | Keys |
 |---|---|---|
 | Quickstart | Six Vigil and six Umbra fighters, two Meridian freighters, Bastion as escort and Reaver as attacker. Includes an event log, respawns and an AI overlay. | Tab, F3 |
-| Turret Strike | Six aces attack Reaver. Switch priority between turrets, point defense, engines and hull. Repair the target or switch camera. | 1–4, R, Tab |
+| Turret Strike | Six fighters attack Reaver. Switch priority between turrets, point defense, engines and hull. Repair the target or switch camera. | 1–4, R, Tab |
 | Corvette Duel | Bastion and Reaver follow opposing patrol routes. Tab changes ships and F3 toggles the AI overlay. Both ships respawn after destruction. | Tab, F3 |
 | Fighter Showcase | Inspect Vigil and Umbra side by side or select one fighter to view its cockpit and fire its guns. | 1–3, C, F, Space, H |
-| Dogfight | 10 v 10 among 300 asteroids. Spectate either side or take control of a fighter. Aces have radar missiles and veterans have heat seekers. | Tab, Shift+Tab, F, C, R |
+| Dogfight | 10 vs. 10 in two fields of 300 asteroids each. Spectate either side or take control of a fighter. Four aces carry radar missiles and six veterans carry heat seekers. | Tab, Shift+Tab, F, C, R |
 | Dogfight Player | Start in a Vigil cockpit. Reaver fights for the pirates. Point the nose at one of its HUD-marked subsystems to lock missiles on it. | C, R |
 
 `PlayerPilot` flies with a mouse stick (W/S throttle, Shift boost, A/D strafe, Q/E roll, Space recenters, Esc frees
@@ -322,6 +337,8 @@ closest to the nose within twice the missile's lock angle and locks once it is i
 time. `FlightHud` frames the target in yellow while locking and red when locked. Lead rings appear within
 1.5 gun ranges, dim beyond gun range and turn red when aligned with the sight.
 
+In Fighter Showcase, drag with the left mouse button to orbit and scroll to zoom. Keys 1, 2 and 3 select Vigil, Umbra and the pair. C enters the selected cockpit and F fires the guns. Space toggles rotation and H toggles hints. `ShowcaseLighting` adds a highlight roll-off and quarter-resolution bloom only to this camera. Adjust **Bloom** and **Threshold** or disable the component for an unprocessed view.
+
 ### Fighter cockpits
 
 In **Dogfight**, Tab selects the next fighter and Shift+Tab jumps to a live fighter on the other team.
@@ -329,13 +346,7 @@ Press F to fly the selected fighter with its current weapons and health. Press F
 to the AI before changing ships. **Dogfight Player** starts in Vigil and keeps you in that seat.
 C toggles cockpit and chase views. The chase view shows the demo diagnostics.
 
-`FighterCockpit` links the **Eye** on the banking model to a separate **Interior** prefab. `ChaseCamera`
-creates the interior only for the current seat. The default 70° vertical field of view frames the console.
-Each cockpit combines its canopy and console into one mesh. Keep UV0 for the console texture and UV1.x
-for the surface finish. Each **Cabin Mask** stores occlusion, sky lighting and edge detail in RGB, baked
-from the eye point. Moving a panel in the mesh changes where it samples the mask. The cockpit material
-uses the skybox's nebula panorama for reflections. The frame casts and receives directional shadows
-when shadows are enabled. Keep the two renderer transforms aligned with the interior root.
+The banking model carries its own canopy, deck, displays and sight. `FighterCockpit` links the **Eye**, **Flight Deck**, **Static Displays** and **Interior** references. `ChaseCamera` instantiates the instrument prefab from `Content/Fighters/Vigil` or `Content/Fighters/Umbra` only for the occupied seat. The dynamic instruments replace the static displays while the pilot is aboard. Keep each prefab paired with its own deck. The combat scenes use a 70° vertical cockpit field of view and Fighter Showcase uses 76°.
 
 `CockpitDisplays` draws the instruments as one dynamic mesh. **Instrument Type** is an 8 × 8 grid of
 signed distance glyphs in the order defined by `InstrumentGraphics.Glyphs`. Import it as linear data
@@ -426,7 +437,7 @@ one set of base color, normal and mask maps per model.
 | Sentinel turret | 12,988 | 2,822 | 808 | 2K |
 | Ravager turret | 15,152 | 2,820 | 808 | 2K |
 
-Bastion's prefab scales the hull and turret mounts uniformly by 1.2. Keep the nozzle positions and shield
+Bastion has a unit-scale physics root. The Hull child carries the 1.2 scale for the model and turret mounts. The root colliders are already sized in metres. Keep the nozzle positions and shield
 dimensions in model space. The profile's 23.2 m avoidance radius is in world space.
 
 Reaver is 35.12 m long at unit scale. Its 19.1 m profile radius includes the swept tips of the engine
@@ -440,31 +451,21 @@ starts two sheets of plasma at the angled lips of each nozzle and merges them do
 
 ### Fighter hulls
 
-Choose the prefab to select the hull. Changing the faction or team changes combat relationships and leaves
-the hull in place. Each `Model` has an `LODGroup` with three mesh renderers. Only the hull switches.
-The cockpit, muzzle transforms and exhausts stay attached to the banking model.
+Choose `Fighter` for Vigil and `Fighter Red` for Umbra. Faction changes affect combat relationships while the chosen prefab determines the airframe. The model banks separately from the Rigidbody. Preserve the muzzle transforms and the local nozzle positions when editing it.
 
-The guns are part of each hull mesh. On Vigil, the upper and lower barrel centers sit 0.156 units above
-and below each muzzle transform. On Umbra, each transform sits at the center of the rectangular rail gun
-opening. Keep these positions aligned across all three levels when editing the hulls.
+Each LOD group has seven renderers at the nearest level. The hull, canopy, cockpit, displays, drives, guns and sight have separate meshes. The next two levels each use a combined exterior mesh. The table counts imported triangles, before view-dependent culling or material passes.
 
-| Hull | LOD0 | LOD1 | LOD2 |
-|---|---:|---:|---:|
-| Vigil | 30,448 | 6,936 | 1,576 |
-| Umbra | 21,852 | 6,434 | 1,644 |
+| Fighter | Hull only at LOD0 | All LOD0 meshes | LOD1 exterior | LOD2 exterior |
+| --- | ---: | ---: | ---: | ---: |
+| Vigil | 28,286 | 98,571 | 20,231 | 10,484 |
+| Umbra | 56,329 | 117,059 | 25,498 | 12,223 |
 
-Counts are triangles per hull. Unity switches at 18% and 6.4% relative screen height before applying
-the quality setting's LOD bias. Set **Maximum LOD Level** to 0 in the active quality preset to use all three
-levels in the editor. If a preset skips every level, `ShipBank` adds references to the closest mesh in the
-skipped slots at startup so Unity can still switch between the three meshes. If the group would exceed
-Unity's eight slots, it shows the coarsest mesh. The last level stays visible out to the camera's far clip plane.
-All levels share one instanced material per hull. `SpaceAI2/Fighter Hull` uses the Built-in Standard lighting model
-with a 4K sRGB base color, a tangent-space normal map and a linear mask. Mask channels store metallic in red,
-ambient occlusion in green, emission in blue and smoothness in alpha. **Running lights** sets the emission color.
-**Space fill** controls the cool light on the shadowed side of the hull.
+Transitions are at 18% and 6.4% of screen height before LOD bias. Use **Maximum LOD Level** 0 to see all three levels. If a quality preset skips every level, `ShipBank` adds references to the closest mesh in the skipped slots at startup or forces the coarsest level if the group would exceed eight slots.
 
-The asteroids use six low-poly rock meshes and three materials from `Content/Asteroids`. The sky is `Content/Skybox/SpaceSky.mat`: a
-nebula panorama with stars drawn by its shader (`SpaceAI2/Skybox/Space`), so they stay one pixel sharp at any
-resolution; density, brightness, size and rotation are material settings.
+`SpaceAI2/Flight Paint` combines livery, emission, finish, grain, ambient occlusion and normal maps. Finish stores coat, roughness, metal and variation in RGBA. Keep separate normal and occlusion maps for the hull and flight deck. The distant exterior uses a single UV layout. Each fighter folder under `Content/Fighters` holds its model, materials, textures and instrument prefab.
+
+The asteroids use six rock meshes and three materials from `Content/Asteroids`. The Dogfight backdrop adds another 150 rocks. Dogfight Player uses a single 300-asteroid field and the same backdrop.
+
+The sky material at `Content/Skybox/SpaceSky.mat` combines a nebula panorama with procedural stars. Use the material settings to adjust density, brightness, size in pixels and rotation.
 
 Moving from SpaceAI 1.x? See [Migration.md](Migration.md).

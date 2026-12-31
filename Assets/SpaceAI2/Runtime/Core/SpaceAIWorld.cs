@@ -30,7 +30,7 @@ namespace SpaceAI2
             get
             {
                 if (instance != null) return instance;
-                instance = FindObjectOfType<SpaceAIWorld>();
+                instance = FindFirstObjectByType<SpaceAIWorld>();
                 if (instance == null) instance = new GameObject(nameof(SpaceAIWorld)).AddComponent<SpaceAIWorld>();
                 return instance;
             }

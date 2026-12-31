@@ -253,8 +253,11 @@ namespace SpaceAI2
             Motor.Profile = profile;
             if (GetComponentInChildren<Collider>() == null) gameObject.AddComponent<SphereCollider>().radius = profile.Radius;
             if (destructible) Ensure<ShipHealth>();
+            // Clearing a profile disarms its component without losing muzzle or rail bindings.
             if (weapon != null) Ensure<ShipGun>().Weapon = weapon;
+            else if (TryGetComponent(out ShipGun gun)) gun.Weapon = null;
             if (missile != null) Ensure<MissileLauncher>().Missile = missile;
+            else if (TryGetComponent(out MissileLauncher rack)) rack.Missile = null;
             switch (control)
             {
                 case ShipControl.AI:

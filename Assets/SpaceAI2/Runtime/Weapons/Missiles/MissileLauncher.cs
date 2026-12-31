@@ -35,6 +35,7 @@ namespace SpaceAI2
                 if (missile == value) return;
                 missile = value;
                 lockTime = 0f;
+                if (missile == null) Lock(null, null);
             }
         }
 
@@ -98,7 +99,7 @@ namespace SpaceAI2
         {
             get
             {
-                if (lockTarget == null || !lockTarget.gameObject.activeInHierarchy) return false;
+                if (missile == null || lockTarget == null || !lockTarget.gameObject.activeInHierarchy) return false;
                 Vector3 offset = LockPoint - ship.Position;
                 return offset.sqrMagnitude <= missile.LockRange * missile.LockRange && Vector3.Angle(ship.Forward, offset) <= missile.LockAngle;
             }

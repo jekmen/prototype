@@ -57,7 +57,8 @@ namespace SpaceAI2.Demo
             block = new MaterialPropertyBlock();
             gun = ship.GetComponent<ShipGun>();
             launcher = ship.GetComponent<MissileLauncher>();
-            g = new InstrumentGraphics(glass.GetComponent<MeshFilter>());
+            if (!glass.TryGetComponent(out MeshFilter filter)) filter = glass.gameObject.AddComponent<MeshFilter>();
+            g = new InstrumentGraphics(filter);
             ink = pirate ? new Color32(255, 142, 65, 255) : new Color32(82, 214, 255, 255);
             dim = pirate ? new Color32(199, 110, 67, 193) : new Color32(62, 146, 180, 203);
             sight = pirate ? new Color32(255, 173, 90, 215) : new Color32(112, 233, 255, 209);

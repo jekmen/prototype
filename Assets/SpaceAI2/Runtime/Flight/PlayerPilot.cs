@@ -78,8 +78,8 @@ namespace SpaceAI2
 
         private void Update()
         {
-            if (UnityEngine.Input.GetKeyDown(KeyCode.Escape)) LockCursor(false);
-            if (UnityEngine.Input.GetMouseButtonDown(0)) LockCursor(true);
+            if (FlightInput.GetKeyDown(KeyCode.Escape)) LockCursor(false);
+            if (FlightInput.GetKeyDown(KeyCode.Mouse0)) LockCursor(true);
 
             UpdateStick();
             Vector2 axes = ApplyDeadZone(stick);
@@ -97,7 +97,7 @@ namespace SpaceAI2
                 Roll = roll,
                 Throttle = Axis(throttleDown, throttleUp),
                 Strafe = Axis(strafeLeft, strafeRight),
-                Boost = UnityEngine.Input.GetKey(boost)
+                Boost = FlightInput.GetKey(boost)
             };
 
             UpdateWeapons();
@@ -106,7 +106,7 @@ namespace SpaceAI2
         private void UpdateWeapons()
         {
             bool armed = Cursor.lockState == CursorLockMode.Locked;
-            if (gun != null) gun.Trigger = armed && UnityEngine.Input.GetKey(fire);
+            if (gun != null) gun.Trigger = armed && FlightInput.GetKey(fire);
             if (launcher == null || launcher.Missile == null) return;
 
             if (Time.time >= nextTargetSearch)
@@ -114,7 +114,7 @@ namespace SpaceAI2
                 nextTargetSearch = Time.time + 0.2f;
                 FindLockTarget(launcher.Missile);
             }
-            if (armed && UnityEngine.Input.GetKeyDown(launchMissile)) launcher.Launch();
+            if (armed && FlightInput.GetKeyDown(launchMissile)) launcher.Launch();
         }
 
         /// <summary>
@@ -168,11 +168,12 @@ namespace SpaceAI2
 
         private void UpdateStick()
         {
-            if (UnityEngine.Input.GetKeyDown(centerStick)) stick = Vector2.zero;
+            if (FlightInput.GetKeyDown(centerStick)) stick = Vector2.zero;
             if (Cursor.lockState == CursorLockMode.Locked)
             {
-                stick.x += UnityEngine.Input.GetAxisRaw("Mouse X") * mouseSensitivity;
-                stick.y += UnityEngine.Input.GetAxisRaw("Mouse Y") * mouseSensitivity;
+                Vector2 mouse = FlightInput.MouseDelta;
+                stick.x += mouse.x * mouseSensitivity;
+                stick.y += mouse.y * mouseSensitivity;
             }
             if (recenter > 0f) stick = Vector2.Lerp(stick, Vector2.zero, 1f - Mathf.Exp(-recenter * Time.deltaTime));
             stick = Vector2.ClampMagnitude(stick, 1f);
@@ -186,7 +187,7 @@ namespace SpaceAI2
         }
 
         private static float Axis(KeyCode negative, KeyCode positive) =>
-            (UnityEngine.Input.GetKey(positive) ? 1f : 0f) - (UnityEngine.Input.GetKey(negative) ? 1f : 0f);
+            (FlightInput.GetKey(positive) ? 1f : 0f) - (FlightInput.GetKey(negative) ? 1f : 0f);
 
         private static void LockCursor(bool locked)
         {

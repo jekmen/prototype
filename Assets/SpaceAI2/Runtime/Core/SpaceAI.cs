@@ -40,7 +40,7 @@ namespace SpaceAI2
             ShiftParticles(offset);
             Physics.SyncTransforms();
             // Assigning the position teleports the body, so interpolation does not blend from the old coordinates.
-            foreach (Rigidbody body in UnityEngine.Object.FindObjectsOfType<Rigidbody>())
+            foreach (Rigidbody body in UnityEngine.Object.FindObjectsByType<Rigidbody>(UnityEngine.FindObjectsSortMode.None))
                 if (body.interpolation != RigidbodyInterpolation.None) body.position = body.transform.position;
 
             OriginOffset += offset;
@@ -50,7 +50,7 @@ namespace SpaceAI2
 
         private static void ShiftTrails(Vector3 offset)
         {
-            foreach (TrailRenderer trail in UnityEngine.Object.FindObjectsOfType<TrailRenderer>())
+            foreach (TrailRenderer trail in UnityEngine.Object.FindObjectsByType<TrailRenderer>(UnityEngine.FindObjectsSortMode.None))
             {
                 int count = trail.positionCount;
                 if (count == 0) continue;
@@ -58,7 +58,7 @@ namespace SpaceAI2
                 for (int i = 0; i < count; i++) trailScratch.Add(trail.GetPosition(i) - offset);
                 trail.SetPositions(trailScratch.ToArray());
             }
-            foreach (LineRenderer line in UnityEngine.Object.FindObjectsOfType<LineRenderer>())
+            foreach (LineRenderer line in UnityEngine.Object.FindObjectsByType<LineRenderer>(UnityEngine.FindObjectsSortMode.None))
             {
                 if (!line.useWorldSpace) continue;
                 for (int i = 0; i < line.positionCount; i++) line.SetPosition(i, line.GetPosition(i) - offset);
@@ -67,7 +67,7 @@ namespace SpaceAI2
 
         private static void ShiftParticles(Vector3 offset)
         {
-            foreach (ParticleSystem system in UnityEngine.Object.FindObjectsOfType<ParticleSystem>())
+            foreach (ParticleSystem system in UnityEngine.Object.FindObjectsByType<ParticleSystem>(UnityEngine.FindObjectsSortMode.None))
             {
                 if (system.main.simulationSpace != ParticleSystemSimulationSpace.World) continue;
                 if (particleScratch.Length < system.particleCount) particleScratch = new ParticleSystem.Particle[system.particleCount];

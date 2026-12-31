@@ -89,7 +89,7 @@ namespace SpaceAI2
             for (int i = 0; i < count; i++)
             {
                 RaycastHit hit = sideHits[i];
-                if (hit.distance < free && !registry.IsShipCollider(hit.colliderInstanceID)) free = hit.distance;
+                if (hit.distance < free && !registry.IsShipCollider(ShipRegistry.ColliderId(hit))) free = hit.distance;
             }
             return free;
         }
@@ -102,7 +102,7 @@ namespace SpaceAI2
             for (int j = 0; j < MaxHits; j++)
             {
                 RaycastHit hit = results[command * MaxHits + j];
-                int id = hit.colliderInstanceID;
+                int id = ShipRegistry.ColliderId(hit);
                 if (id == 0) break;
                 if (registry.IsShipCollider(id) || hit.distance >= distance) continue;
                 distance = hit.distance;

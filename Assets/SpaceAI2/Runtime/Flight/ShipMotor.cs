@@ -29,8 +29,17 @@ namespace SpaceAI2
         }
 
         public Rigidbody Body => body;
-        public Vector3 Velocity => body.velocity;
-        public float Speed => body.velocity.magnitude;
+        public Vector3 Velocity
+        {
+#if UNITY_6000_0_OR_NEWER
+            get => body.linearVelocity;
+            internal set => body.linearVelocity = value;
+#else
+            get => body.velocity;
+            internal set => body.velocity = value;
+#endif
+        }
+        public float Speed => Velocity.magnitude;
         /// <summary>Smoothed acceleration, including the centripetal part of turns. Used for aim prediction.</summary>
         public Vector3 Acceleration => acceleration;
         /// <summary>Share of thrust and turn rate left, 0–1. Large ships lose it with their engines.</summary>
@@ -57,8 +66,13 @@ namespace SpaceAI2
         {
             body = GetComponent<Rigidbody>();
             body.useGravity = false;
+#if UNITY_6000_0_OR_NEWER
+            body.linearDamping = 0f;
+            body.angularDamping = 0f;
+#else
             body.drag = 0f;
             body.angularDrag = 0f;
+#endif
             body.interpolation = RigidbodyInterpolation.Interpolate;
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
             body.maxAngularVelocity = 20f;
@@ -68,17 +82,17 @@ namespace SpaceAI2
         {
             acceleration = Vector3.zero;
             strafe = 0f;
-            if (profile != null) body.velocity = transform.forward * profile.CruiseSpeed;
+            if (profile != null) Velocity = transform.forward * profile.CruiseSpeed;
         }
 
         private void FixedUpdate()
         {
             if (profile == null) return;
             float dt = Time.fixedDeltaTime;
-            Vector3 before = body.velocity;
+            Vector3 before = Velocity;
             ApplyRotation(dt);
             ApplyVelocity(dt);
-            acceleration = Vector3.Lerp(acceleration, (body.velocity - before) / dt, 1f - Mathf.Exp(-dt / AccelerationSmoothing));
+            acceleration = Vector3.Lerp(acceleration, (Velocity - before) / dt, 1f - Mathf.Exp(-dt / AccelerationSmoothing));
         }
 
         private void ApplyRotation(float dt)
@@ -101,7 +115,7 @@ namespace SpaceAI2
             Vector3 forward = body.rotation * Vector3.forward;
             Vector3 right = body.rotation * Vector3.right;
             // Strafe is kept apart from the main velocity, or grip would swing it back onto the nose.
-            Vector3 velocity = body.velocity - right * strafe;
+            Vector3 velocity = Velocity - right * strafe;
             float speed = velocity.magnitude;
             Vector3 direction = speed > 0.01f ? velocity / speed : forward;
 
@@ -111,7 +125,7 @@ namespace SpaceAI2
             speed = Mathf.MoveTowards(speed, target, rate * dt);
 
             strafe = Mathf.MoveTowards(strafe, input.Strafe * profile.StrafeSpeed * power, profile.Acceleration * power * dt);
-            body.velocity = direction * speed + right * strafe;
+            Velocity = direction * speed + right * strafe;
         }
     }
 }

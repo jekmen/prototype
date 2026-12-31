@@ -102,7 +102,7 @@ namespace SpaceAI2
             get
             {
                 if (instance != null) return instance;
-                instance = FindObjectOfType<MissileSystem>();
+                instance = FindFirstObjectByType<MissileSystem>();
                 if (instance == null) instance = new GameObject(nameof(MissileSystem)).AddComponent<MissileSystem>();
                 return instance;
             }
@@ -460,7 +460,7 @@ namespace SpaceAI2
             bool any = false;
             for (int i = 0; i < found; i++)
             {
-                registry.TryGetShipByCollider(hits[i].colliderInstanceID, out SpaceShip ship);
+                registry.TryGetShipByCollider(ShipRegistry.ColliderId(hits[i]), out SpaceShip ship);
                 if (ship != null && ship == owner) continue;
                 if (any && hits[i].distance >= nearest.distance) continue;
                 nearest = hits[i];

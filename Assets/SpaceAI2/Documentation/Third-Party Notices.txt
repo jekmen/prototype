@@ -1,0 +1,22 @@
+SpaceAI 2 | Third-party notices
+
+Unity components
+The Unity Editor supplies the engine and built-in modules. The Input System
+and Unity Test Framework are optional Unity packages installed separately
+through Package Manager. This distribution includes no copies of these packages.
+
+Audio
+The publisher created the seven weapon clips for beams, lasers, mortar
+and railguns. Two of these also serve as impact sounds. The rocket launch,
+three explosions and engine loop were synthesized from oscillators and
+filtered noise. No third-party sound library or music is included.
+
+Fonts
+Instrument markings use custom geometry and rasterized stroke lettering.
+There are no embedded font files. Demo labels can use Unity's default GUI font.
+
+Tools
+AI-assisted development included OpenAI ChatGPT and Codex, OpenAI image
+generation for the nebula panorama, and Meshy for design studies. The
+included flight and combat logic runs locally in Unity. It needs no external
+AI service or API key.

@@ -62,7 +62,7 @@ namespace SpaceAI2.Editor
                 effects.Sounds = AssetDatabase.LoadAssetAtPath<CombatSounds>(EditorAssets.Profiles + "Combat Sounds.asset");
             EditorUtility.SetDirty(effects);
             // The soft edge keeps missile smoke from reading as a flat ribbon up close.
-            var missiles = Object.FindObjectOfType<MissileSystem>(true);
+            var missiles = Object.FindFirstObjectByType<MissileSystem>(FindObjectsInactive.Include);
             if (missiles != null)
             {
                 missiles.TrailMaterial = AssetDatabase.LoadAssetAtPath<Material>(TrailPath);

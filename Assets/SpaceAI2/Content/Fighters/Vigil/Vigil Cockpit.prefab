@@ -9,7 +9,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 6897726433762456400}
-  - component: {fileID: 5281632233060359616}
   - component: {fileID: 5716984731316802779}
   m_Layer: 0
   m_Name: Flight instruments
@@ -33,14 +32,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1502225815809406099}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &5281632233060359616
-MeshFilter:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2758355172817671197}
-  m_Mesh: {fileID: 0}
 --- !u!23 &5716984731316802779
 MeshRenderer:
   m_ObjectHideFlags: 0

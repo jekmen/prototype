@@ -40,7 +40,7 @@ namespace SpaceAI2
 
         private void Update()
         {
-            if (toggleKey != KeyCode.None && Input.GetKeyDown(toggleKey)) show = !show;
+            if (toggleKey != KeyCode.None && FlightInput.GetKeyDown(toggleKey)) show = !show;
         }
 
         private void OnGUI()

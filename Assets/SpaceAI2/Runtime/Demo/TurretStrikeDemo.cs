@@ -77,13 +77,13 @@ namespace SpaceAI2.Demo
         private void Update()
         {
             for (int i = 0; i < Keys.Length; i++)
-                if (Input.GetKeyDown(KeyCode.Alpha1 + i)) SetPriority(Keys[i]);
-            if (Input.GetKeyDown(KeyCode.R))
+                if (FlightInput.GetKeyDown(KeyCode.Alpha1 + i)) SetPriority(Keys[i]);
+            if (FlightInput.GetKeyDown(KeyCode.R))
             {
                 target.Health.Restore();
                 target.RestoreSubsystems();
             }
-            if (chase != null && (Input.GetKeyDown(KeyCode.Tab) || chase.Target == null || !chase.Target.gameObject.activeInHierarchy))
+            if (chase != null && (FlightInput.GetKeyDown(KeyCode.Tab) || chase.Target == null || !chase.Target.gameObject.activeInHierarchy))
             {
                 // Cycles the wing and the target.
                 for (int step = 0; step <= strikers.Length; step++)

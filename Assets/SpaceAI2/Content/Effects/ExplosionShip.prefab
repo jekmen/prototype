@@ -14920,7 +14920,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 8612699828976092897}
-  - component: {fileID: 4693945706840769485}
   - component: {fileID: 8598059859181729510}
   m_Layer: 0
   m_Name: Fractured hull
@@ -14944,14 +14943,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 6701689244079854781}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &4693945706840769485
-MeshFilter:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3082039900179621164}
-  m_Mesh: {fileID: 0}
 --- !u!23 &8598059859181729510
 MeshRenderer:
   m_ObjectHideFlags: 0

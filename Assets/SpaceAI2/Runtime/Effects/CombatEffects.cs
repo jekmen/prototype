@@ -68,7 +68,7 @@ namespace SpaceAI2
 
         public static bool TryGet(out CombatEffects effects)
         {
-            if (instance == null) instance = FindObjectOfType<CombatEffects>();
+            if (instance == null) instance = FindFirstObjectByType<CombatEffects>();
             effects = instance;
             return effects != null;
         }

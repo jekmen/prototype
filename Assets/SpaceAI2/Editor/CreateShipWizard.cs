@@ -240,25 +240,25 @@ namespace SpaceAI2.Editor
 
         private static void EnsureSceneSystems()
         {
-            bool none = FindObjectOfType<SpaceAIWorld>() == null && FindObjectOfType<ProjectileSystem>() == null &&
-                        FindObjectOfType<MissileSystem>() == null && FindObjectOfType<CombatEffects>() == null;
+            bool none = FindFirstObjectByType<SpaceAIWorld>() == null && FindFirstObjectByType<ProjectileSystem>() == null &&
+                        FindFirstObjectByType<MissileSystem>() == null && FindFirstObjectByType<CombatEffects>() == null;
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(EditorAssets.SystemsPrefab);
             if (none && prefab != null)
             {
                 Undo.RegisterCreatedObjectUndo(PrefabUtility.InstantiatePrefab(prefab), "Create ship");
                 return;
             }
-            if (FindObjectOfType<SpaceAIWorld>() == null)
+            if (FindFirstObjectByType<SpaceAIWorld>() == null)
                 Undo.RegisterCreatedObjectUndo(new GameObject(nameof(SpaceAIWorld), typeof(SpaceAIWorld)), "Create ship");
-            if (FindObjectOfType<ProjectileSystem>() == null)
+            if (FindFirstObjectByType<ProjectileSystem>() == null)
             {
                 var projectiles = new GameObject(nameof(ProjectileSystem)).AddComponent<ProjectileSystem>();
                 projectiles.TracerMaterial = AssetDatabase.LoadAssetAtPath<Material>(EditorAssets.Profiles + "Tracer.mat");
                 Undo.RegisterCreatedObjectUndo(projectiles.gameObject, "Create ship");
             }
-            if (FindObjectOfType<MissileSystem>() == null)
+            if (FindFirstObjectByType<MissileSystem>() == null)
                 Undo.RegisterCreatedObjectUndo(new GameObject(nameof(MissileSystem), typeof(MissileSystem)), "Create ship");
-            if (FindObjectOfType<CombatEffects>() == null)
+            if (FindFirstObjectByType<CombatEffects>() == null)
             {
                 var effects = new GameObject(nameof(CombatEffects)).AddComponent<CombatEffects>();
                 EffectPrefabBuilder.Assign(effects);

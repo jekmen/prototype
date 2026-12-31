@@ -60,7 +60,7 @@ namespace SpaceAI2.Demo
 
         private void Start()
         {
-            foreach (SpaceShip ship in FindObjectsOfType<SpaceShip>()) spawns[ship] = new Pose(ship.transform.position, ship.transform.rotation);
+            foreach (SpaceShip ship in FindObjectsByType<SpaceShip>(FindObjectsSortMode.None)) spawns[ship] = new Pose(ship.transform.position, ship.transform.rotation);
             foreach (CombatBrain brain in CombatBrain.Active)
                 if (brain.EscortTarget != null) escorts.Add((brain, brain.EscortTarget));
             SpaceAI.OriginShifted += OnOriginShifted;
@@ -89,7 +89,7 @@ namespace SpaceAI2.Demo
         {
             if (chase != null)
             {
-                if (Input.GetKeyDown(KeyCode.Tab) || chase.Target == null) FollowNext();
+                if (FlightInput.GetKeyDown(KeyCode.Tab) || chase.Target == null) FollowNext();
                 else if (!chase.Target.gameObject.activeInHierarchy)
                 {
                     if (chase.Target.TryGetComponent(out ShipEffects fx) && fx.Wreck != null)

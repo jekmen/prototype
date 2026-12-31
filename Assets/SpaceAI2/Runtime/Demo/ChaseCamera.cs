@@ -96,7 +96,7 @@ namespace SpaceAI2.Demo
 
         private void LateUpdate()
         {
-            if (UnityEngine.Input.GetKeyDown(toggleView)) inCockpit = !inCockpit;
+            if (FlightInput.GetKeyDown(toggleView)) inCockpit = !inCockpit;
             UpdateSeat();
             if (view != null)
             {
