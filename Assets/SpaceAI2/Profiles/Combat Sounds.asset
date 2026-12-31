@@ -1,0 +1,92 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0dfbbdd97ffa4571ac9a8cb2db59fb65, type: 3}
+  m_Name: Combat Sounds
+  m_EditorClassIdentifier:
+  Output: {fileID: 0}
+  Volume: 1
+  Voices: 20
+  Cannon:
+    Clip: {fileID: 8300000, guid: 7c156d7b390d69a459a78c8beab87ae9, type: 3}
+    Volume: 0.295
+    Pitch: 1.04
+    Range: 980
+  Laser:
+    Clip: {fileID: 8300000, guid: bdfb75f8b882ace458aac321898f240b, type: 3}
+    Volume: 0.225
+    Pitch: 1.15
+    Range: 1120
+  Battery:
+    Clip: {fileID: 8300000, guid: 8f1a2b7ba7ef3244f8de852296fcb75c, type: 3}
+    Volume: 0.245
+    Pitch: 0.97
+    Range: 1550
+  PointDefense:
+    Clip: {fileID: 8300000, guid: 9e24a9bc76bf0094b8d98b6de2b94074, type: 3}
+    Volume: 0.14
+    Pitch: 1.48
+    Range: 870
+  Flak:
+    Clip: {fileID: 8300000, guid: 9ab4f3861146bb3408479ca86e6dba32, type: 3}
+    Volume: 0.265
+    Pitch: 1.03
+    Range: 1150
+  Launch:
+    Clip: {fileID: 8300000, guid: 75a9065c20116824abbe42fa5d78bda8, type: 3}
+    Volume: 0.16
+    Pitch: 1.04
+    Range: 1100
+  Shield:
+    Clip: {fileID: 8300000, guid: e8db65230d397c5488e2522ceaefb86a, type: 3}
+    Volume: 0.205
+    Pitch: 1.38
+    Range: 650
+  Hull:
+    Clip: {fileID: 8300000, guid: 77ba4a7ef726acf469b9a742874d7b8a, type: 3}
+    Volume: 0.19
+    Pitch: 1.46
+    Range: 650
+  Surface:
+    Clip: {fileID: 8300000, guid: 77ba4a7ef726acf469b9a742874d7b8a, type: 3}
+    Volume: 0.11
+    Pitch: 1.13
+    Range: 465
+  Airburst:
+    Clip: {fileID: 8300000, guid: 179d438654eff0b40b0bb63234844bc7, type: 3}
+    Volume: 0.145
+    Pitch: 1.55
+    Range: 830
+  Warhead:
+    Clip: {fileID: 8300000, guid: 179d438654eff0b40b0bb63234844bc7, type: 3}
+    Volume: 0.31
+    Pitch: 1.04
+    Range: 1400
+  Rupture:
+    Clip: {fileID: 8300000, guid: 1eef8b45240c2144087063f5182f8f62, type: 3}
+    Volume: 0.29
+    Pitch: 1.25
+    Range: 1720
+  Ship:
+    Clip: {fileID: 8300000, guid: 1eef8b45240c2144087063f5182f8f62, type: 3}
+    Volume: 0.48
+    Pitch: 0.94
+    Range: 2150
+  Reactor:
+    Clip: {fileID: 8300000, guid: 5c3f072ec1a001541b7d1814571547ee, type: 3}
+    Volume: 0.52
+    Pitch: 0.86
+    Range: 3200
+  Engine:
+    Clip: {fileID: 8300000, guid: f0ce83165ca1d9a4bb7ae1714a324061, type: 3}
+    Volume: 0.067
+    Pitch: 1
+    Range: 190

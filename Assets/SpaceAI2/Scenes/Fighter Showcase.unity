@@ -256,6 +256,7 @@ MonoBehaviour:
   engineExhaust: {fileID: 0}
   missileFlame: {fileID: 0}
   shieldMaterial: {fileID: 0}
+  sounds: {fileID: 11400000, guid: 3f1052c98ee5473397ab629809482f7d, type: 2}
   cullDistance: 1500
   explosionCullDistance: 4000
   maxPerEffect: 48

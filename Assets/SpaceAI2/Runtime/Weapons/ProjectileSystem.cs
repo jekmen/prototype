@@ -20,16 +20,16 @@ namespace SpaceAI2
             public readonly Transform Muzzle;
             public readonly ParticleSystem Flash;
             public readonly Material Tracer;
-            public readonly bool PointDefense;
+            public readonly TurretRole? Turret;
             public readonly Quaternion LocalAim;
 
             public ShotVisual(Transform muzzle, ParticleSystem flash, Material tracer = null,
-                Vector3 aim = default, bool pointDefense = false)
+                Vector3 aim = default, TurretRole? turret = null)
             {
                 Muzzle = muzzle;
                 Flash = flash;
                 Tracer = tracer;
-                PointDefense = pointDefense;
+                Turret = turret;
                 // Turrets animate their own pivots. A fixed gun can converge or gimbal relative to its mount.
                 LocalAim = muzzle != null && aim != Vector3.zero
                     ? Quaternion.FromToRotation(Vector3.forward, muzzle.InverseTransformDirection(aim))

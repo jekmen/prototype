@@ -58,6 +58,8 @@ namespace SpaceAI2.Editor
             effects.BreachVent = Load("BreachVent");
             effects.DriveRupture = Load("DriveRupture");
             effects.ReactorRupture = Load("ReactorRupture");
+            if (effects.Sounds == null)
+                effects.Sounds = AssetDatabase.LoadAssetAtPath<CombatSounds>(EditorAssets.Profiles + "Combat Sounds.asset");
             EditorUtility.SetDirty(effects);
             // The soft edge keeps missile smoke from reading as a flat ribbon up close.
             var missiles = Object.FindObjectOfType<MissileSystem>(true);

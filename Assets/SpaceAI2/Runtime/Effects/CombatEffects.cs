@@ -5,8 +5,7 @@ using UnityEngine;
 namespace SpaceAI2
 {
     /// <summary>
-    /// Plays pooled particle prefabs for shots, hits and explosions in one scene. Each effect is an ordinary
-    /// <see cref="ParticleSystem"/> prefab: edit the prefab to change the look.
+    /// Plays pooled particles and spatial sounds for shots, hits and explosions in one scene.
     /// </summary>
     [DisallowMultipleComponent]
     public class CombatEffects : MonoBehaviour
@@ -28,6 +27,9 @@ namespace SpaceAI2
         [Tooltip("The SpaceAI2/Effects/Shield material ShipEffects draws around a ship when its shield is hit.")]
         [SerializeField] private Material shieldMaterial;
 
+        [Header("Audio")]
+        [SerializeField] private CombatSounds sounds;
+
         [Header("Limits")]
         [Tooltip("Small effects farther than this from the camera are skipped.")]
         [SerializeField, Min(10f)] private float cullDistance = 1500f;
@@ -47,7 +49,9 @@ namespace SpaceAI2
         private ProjectileSystem projectiles;
         private MissileSystem missiles;
         private Transform view;
+        private CombatAudio soundPlayer;
 
+        public CombatSounds Sounds { get => sounds; set => sounds = value; }
         public ParticleSystem EngineExhaust => engineExhaust;
         public ParticleSystem BreachVent { get => breachVent; set => breachVent = value; }
         public ParticleSystem DriveRupture { get => driveRupture; set => driveRupture = value; }
@@ -89,9 +93,14 @@ namespace SpaceAI2
         {
             instance = this;
             ShieldMesh = Resources.GetBuiltinResource<Mesh>("New-Sphere.fbx");
+            if (sounds != null) soundPlayer = new CombatAudio(transform, sounds);
         }
 
-        private void OnEnable() => SpaceAI.OriginShifted += OnOriginShifted;
+        private void OnEnable()
+        {
+            SpaceAI.OriginShifted += OnOriginShifted;
+            if (soundPlayer != null) soundPlayer.Listener = Camera.main != null ? Camera.main.transform : null;
+        }
 
         // The weapon systems may be created lazily by the first shot, so this keeps looking until both are found.
         private void Connect()
@@ -111,7 +120,11 @@ namespace SpaceAI2
             }
         }
 
-        private void OnDisable() => SpaceAI.OriginShifted -= OnOriginShifted;
+        private void OnDisable()
+        {
+            SpaceAI.OriginShifted -= OnOriginShifted;
+            soundPlayer?.Stop();
+        }
 
         private void OnDestroy()
         {
@@ -166,10 +179,17 @@ namespace SpaceAI2
             }
         }
 
+        // Consume all the engine levels submitted in LateUpdate, regardless of script order.
+        private void Update() => soundPlayer?.MixEngine();
+
+        internal void Engine(Vector3 point, float distanceSquared, float thrust) =>
+            soundPlayer?.OfferEngine(point, distanceSquared, thrust);
+
         private void LateUpdate()
         {
             Connect();
             view = Camera.main != null ? Camera.main.transform : null;
+            if (soundPlayer != null) soundPlayer.Listener = view;
             if (missileFlame != null && missiles != null && (missiles.Count > 0 || flames.Count > 0)) MoveFlames();
         }
 
@@ -230,11 +250,16 @@ namespace SpaceAI2
         public void Hit(Vector3 point, Vector3 normal, bool shield)
         {
             if (shield) ShieldImpact(null, point, normal, default, 1f);
-            else Play(hullHit, point, Rotation(normal), 1f, cullDistance);
+            else
+            {
+                soundPlayer?.Play(sounds.Hull, point);
+                Play(hullHit, point, Rotation(normal), 1f, cullDistance);
+            }
         }
 
         internal void ShieldImpact(Transform model, Vector3 point, Vector3 normal, Color tint, float scale)
         {
+            soundPlayer?.Play(sounds.Shield, point);
             ParticleSystem flash = Play(shieldHit, point, Rotation(normal), scale, cullDistance);
             if (flash == null) return;
             if (model != null) flash.transform.SetParent(model, true);
@@ -246,20 +271,32 @@ namespace SpaceAI2
             else if (shieldHit.transform.GetChild(0).TryGetComponent(out ParticleSystem source)) main.startColor = source.main.startColor;
         }
 
-        public void Explosion(Vector3 point, float scale, bool ship) =>
+        public void Explosion(Vector3 point, float scale, bool ship)
+        {
+            soundPlayer?.Play(ship ? sounds.Ship : sounds.Warhead, point);
             Detonate(ship ? shipExplosion : missileExplosion, point, scale, Quaternion.identity, Vector3.zero, null);
+        }
 
         internal bool CanSeeExplosion(Vector3 point) =>
             view == null || (view.position - point).sqrMagnitude <= explosionCullDistance * explosionCullDistance;
 
-        internal void Blast(Vector3 point, Vector3 normal, float scale, Vector3 velocity) =>
+        internal void Blast(Vector3 point, Vector3 normal, float scale, Vector3 velocity)
+        {
+            soundPlayer?.Play(sounds.Airburst, point);
             Detonate(missileExplosion, point, scale, Rotation(normal), velocity, null);
+        }
 
-        internal void Rupture(Vector3 point, Vector3 normal, float scale, Vector3 velocity) =>
+        internal void Rupture(Vector3 point, Vector3 normal, float scale, Vector3 velocity)
+        {
+            soundPlayer?.Play(sounds.Rupture, point);
             Detonate(driveRupture != null ? driveRupture : missileExplosion, point, scale, Rotation(normal), velocity, null);
+        }
 
-        internal void Reactor(Vector3 point, Quaternion rotation, float scale, Vector3 velocity) =>
+        internal void Reactor(Vector3 point, Quaternion rotation, float scale, Vector3 velocity)
+        {
+            soundPlayer?.Play(sounds.Reactor, point);
             Detonate(reactorRupture != null ? reactorRupture : shipExplosion, point, scale, rotation, velocity, null);
+        }
 
         internal void Vent(Vector3 point, Vector3 normal, float scale, Vector3 velocity)
         {
@@ -271,6 +308,7 @@ namespace SpaceAI2
         internal void BreakUp(SpaceShip ship, Transform model, Mesh hull)
         {
             Transform pose = model != null ? model : ship.transform;
+            soundPlayer?.Play(sounds.Ship, pose.position);
             Detonate(shipExplosion, pose.position, Mathf.Max(ship.Radius * 1.8f, 4f), pose.rotation, ship.Velocity, hull);
         }
 
@@ -285,10 +323,11 @@ namespace SpaceAI2
         private void OnFired(WeaponProfile weapon, SpaceShip owner, Vector3 origin, Vector3 direction,
             ProjectileSystem.ShotVisual visual)
         {
+            soundPlayer?.Play(sounds.Shot(weapon.Kind, visual.Turret), origin);
             if (owner != null && !owner.VisualEffects) return;
             if (visual.Muzzle != null && visual.Flash != null)
             {
-                bool rapid = visual.PointDefense;
+                bool rapid = visual.Turret == TurretRole.PointDefense;
                 ParticleSystem burst = Play(visual.Flash, origin, visual.LocalAim, rapid ? 0.7f : 1f,
                     cullDistance, anchor: visual.Muzzle);
                 if (burst != null && burst.TryGetComponent(out TurretFlash pulse))
@@ -306,13 +345,17 @@ namespace SpaceAI2
         private void OnImpact(HitInfo hit)
         {
             // Ships show their own hits, split by shield and hull; this covers rocks and other colliders.
-            if (hit.Ship == null) Play(surfaceHit, hit.Point, Rotation(hit.Normal), 1f, cullDistance);
+            if (hit.Ship != null) return;
+            soundPlayer?.Play(sounds.Surface, hit.Point);
+            Play(surfaceHit, hit.Point, Rotation(hit.Normal), 1f, cullDistance);
         }
 
-        private void OnBurst(WeaponProfile weapon, Vector3 point) => Explosion(point, Mathf.Max(weapon.BlastRadius * 0.25f, 1f), false);
+        private void OnBurst(WeaponProfile weapon, Vector3 point) =>
+            Blast(point, Vector3.zero, Mathf.Max(weapon.BlastRadius * 0.25f, 1f), Vector3.zero);
 
         private void OnMissileLaunched(MissileTrack track)
         {
+            soundPlayer?.Play(sounds.Launch, track.Position);
             if (missileFlame != null) StartFlame(track, out _);
         }
 
@@ -349,7 +392,7 @@ namespace SpaceAI2
         private void OnMissileExpired(MissileTrack track)
         {
             StopFlame(track.Id);
-            Explosion(track.Position, Mathf.Max(track.Profile.Width * 2f, 0.6f), false);
+            Blast(track.Position, Vector3.zero, Mathf.Max(track.Profile.Width * 2f, 0.6f), Vector3.zero);
         }
 
         private static Quaternion Rotation(Vector3 forward) =>

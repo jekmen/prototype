@@ -406,7 +406,7 @@ namespace SpaceAI2
                 direction = (direction + rotation * new Vector3(jitter.x, jitter.y, 0f)).normalized;
             }
             float fuse = weapon.Kind == WeaponKind.Flak ? time * (1f + UnityEngine.Random.Range(-fuseError, fuseError)) : 0f;
-            var visual = new ProjectileSystem.ShotVisual(muzzle, muzzleFlash, pointDefense: role == TurretRole.PointDefense);
+            var visual = new ProjectileSystem.ShotVisual(muzzle, muzzleFlash, turret: role);
             ProjectileSystem.Instance.Fire(weapon, ship, origin, direction, fuse, visual);
             Fired?.Invoke(this);
             return true;

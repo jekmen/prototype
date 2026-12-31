@@ -215,6 +215,19 @@ With a `MissileFlame` prefab set, `CombatEffects` turns off `MissileSystem.DrawF
 blast spheres. Missile smoke stays a `TrailRenderer`; the `SpaceAI Systems` prefab sets its **Trail Material** to
 `MissileTrail.mat`, a soft-edged particle material.
 
+### Combat audio
+
+The demo scenes use `Profiles/Combat Sounds.asset` on `CombatEffects`. Assign one active
+`AudioListener` to the main camera. Each event has a clip, volume, pitch and audible range in metres.
+Clear a clip to silence that event or clear **Sounds** on the scene component to disable combat audio.
+**Output** optionally routes all sounds to an Audio Mixer group.
+
+**Voices** sets the scene-wide one-shot limit at startup. The pool favours nearby sounds over quiet
+tails and merges simultaneous shots from the same mount. One additional loop follows the most audible
+engine, with pitch and volume driven by throttle, boost and remaining engine power.
+
+### Missiles and explosions
+
 The four missile profiles select their own meshes in `Content/Models`. `MissileHeat` uses Cinder,
 `MissileRadar` uses Vector, `MissileSwarm` uses Wisp and `Torpedo` uses Leviathan. Each mesh has
 one submesh and shares `Ordnance.mat` with GPU instancing enabled. `MissileSystem` fits the mesh to

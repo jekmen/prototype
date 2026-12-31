@@ -188,12 +188,15 @@ namespace SpaceAI2
         {
             DrawShield();
             if (breakup != null && Time.time >= nextVent) VentDamage();
-            if (exhausts == null) return;
+            if (effects == null || (exhausts == null && effects.Sounds == null)) return;
             // Far ships stop simulating their exhaust: in big battles it is most of the particles on screen.
             ShipInput input = ship.Motor.Input;
             float target = input.Boost ? boost : Mathf.Lerp(idle, 1f, (input.Throttle + 1f) * 0.5f);
             thrust = Mathf.Lerp(thrust, target * ship.Motor.Power, 1f - Mathf.Exp(-Time.deltaTime * 12f));
-            bool on = effects.IsNear(ship.Position, out float distanceSquared) && thrust > 0.01f;
+            Vector3 position = ship.Position;
+            bool on = effects.IsNear(position, out float distanceSquared) && thrust > 0.01f;
+            if (thrust > 0.01f) effects.Engine(position, distanceSquared, thrust);
+            if (exhausts == null) return;
             foreach (Exhaust exhaust in exhausts)
             {
                 bool burning = on && (exhaust.Engine == null || !exhaust.Engine.IsDestroyed);
