@@ -16,6 +16,8 @@ namespace SpaceAI2
         [Header("Targeting")]
         [Tooltip("Which subsystems of large ships to go for. A wing order or the brain's override replaces it.")]
         public TargetPriority SubsystemPriority = TargetPriority.Utility;
+        [Tooltip("How strongly the pilot spreads out and helps allies with an enemy on their tail.")]
+        [Range(0f, 1f)] public float Teamwork = 0.65f;
 
         [Header("Flying")]
         [Tooltip("Share of the stick the pilot dares to use. Lower means wider turns, so better pilots win turn fights.")]

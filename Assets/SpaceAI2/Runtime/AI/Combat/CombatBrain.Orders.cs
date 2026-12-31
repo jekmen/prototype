@@ -231,7 +231,6 @@ namespace SpaceAI2
 
             Vector3 position = ship.Position;
             world.Registry.Query(position, fleeRange * DangerHysteresis, scratch);
-            RefreshEngagement();
             float best = float.PositiveInfinity;
             foreach (SpaceShip enemy in scratch)
             {
@@ -247,19 +246,18 @@ namespace SpaceAI2
         }
 
         /// <summary>Whether the engagement and the escort order let the pilot take this enemy on.</summary>
-        private bool MayFight(SpaceShip enemy)
+        private bool MayFight(SpaceShip enemy, SpaceShip victim)
         {
             SpaceShip charge = EscortTarget;
-            SpaceShip victim = VictimOf(enemy);
             if (charge != null && victim == charge) return true;
             if (engagement == Engagement.Attack)
-                return charge == null || (enemy.Snapshot.Position - charge.Position).sqrMagnitude < escortRadius * escortRadius;
+                return charge == null || (enemy.Snapshot.Position - charge.Snapshot.Position).sqrMagnitude < escortRadius * escortRadius;
             if (victim == ship) return true;
             return enemy == lastAttacker && Time.time - lastDamageTime < AttackerMemory;
         }
 
         private static SpaceShip VictimOf(SpaceShip enemy) =>
-            brainOf.TryGetValue(enemy, out CombatBrain enemyBrain) && enemyBrain != null ? enemyBrain.Target : null;
+            brainOf.TryGetValue(enemy, out CombatBrain enemyBrain) ? enemyBrain.Target : null;
 
         private void DrawOrderGizmos()
         {

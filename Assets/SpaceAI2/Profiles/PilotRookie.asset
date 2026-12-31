@@ -16,6 +16,7 @@ MonoBehaviour:
   FireTolerance: 1.6
   SprayAngle: 4.5
   SubsystemPriority: 0
+  Teamwork: 0.25
   TurnSkill: 0.68
   CombatThrottle: -0.18
   ReactionTime: 0.6

@@ -55,8 +55,9 @@ All tuning lives in ScriptableObjects (**Create > SpaceAI2 > …**). Examples ar
   obstacles with a forward probe and evasive maneuvers, and keeps clear of friendly traffic.
 - `CombatBrain` decides: every tick it scores behaviors — patrol, intercept, pursuit, yo-yo, defend, extend, head-on,
   merge, formation, missile evasion, attack runs on large ships, orders, flee — and switches with hysteresis. Target selection
-  weighs distance, angle, threat, damage and how many allies already engage that target. Changing targets resets
-  the pilot's patience. A recent hit on a damaged hull makes a short breakaway more likely. The pilot extends
+  weighs distance, angle, threat, damage and how many allies already engage that target. Each pilot's choice
+  is visible to the next pilot in the same frame. Changing targets resets the pilot's patience.
+  A recent hit on a damaged hull makes a short breakaway more likely. The pilot extends
   for up to five seconds, stops once clear of gun range and waits at least ten seconds between starts.
   A patrol that loses contact far from its area boosts back once aligned.
 - `Formation` leads a squad: wingmen hold slots, break off to engage and rejoin. Orders: `HoldFormation()`,
@@ -67,6 +68,17 @@ All tuning lives in ScriptableObjects (**Create > SpaceAI2 > …**). Examples ar
   is destroyed. A subsystem's hitbox may sit inside the hull collider: shots that hit the hull carry inward as far
   as the hull's thinnest half and damage the first hitbox on their line. Pilots aiming at a part don't spray, and
   their wing guns converge at the target's range.
+
+### Coordinating attacks
+
+`PilotProfile.Teamwork` sets how strongly a pilot prefers an unengaged fighter and helps allies under pursuit.
+The rookie, veteran and ace presets use 0.25, 0.65 and 1. A pilot looks for a hostile behind an ally and
+pointing toward it within gun range. Escorts also prioritize fighters targeting their charge.
+
+A second pilot is more likely to join to give cover, return fire or finish an unshielded fighter at or below
+35% hull within gun range. A third pilot usually looks elsewhere. These preferences allow a wing to engage
+the last enemy together. Large ships can draw several attackers on separate approach lines.
+`ForcedTarget` and explicit wing attack orders take precedence over the scoring rules.
 
 ## Scripting
 

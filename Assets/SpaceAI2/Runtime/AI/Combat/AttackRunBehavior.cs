@@ -24,7 +24,7 @@ namespace SpaceAI2
         private const float WeaveFrequency = 2.2f;
         private static readonly float[] Samples = { 1f, 0.7f, 0.45f, 0.25f, 0.1f };
         private static Vector3[] candidates;
-        private readonly List<(ShipTurret turret, Vector3 position, float rangeSq, float weight)> defenses = new();
+        private readonly List<ShipTurret.Coverage> defenses = new();
 
         private Phase phase;
         private float phaseTime;
@@ -188,22 +188,27 @@ namespace SpaceAI2
                 float turnCost = TurnCost * Vector3.Angle(from, direction) / 180f;
                 float jitter = Random.value * 0.15f;
                 if (turnCost + jitter >= bestCost) continue;
+                Vector3 breakPoint = point + direction * breakDistance;
+                // Every exit starts at the same point. Several approach samples can also clamp to it.
+                float atBreak = Coverage(breakPoint);
                 float approach = 0f;
                 foreach (float sample in Samples)
-                    approach += Coverage(point + direction * Mathf.Max(start * sample, breakDistance));
+                {
+                    float distance = start * sample;
+                    approach += distance <= breakDistance ? atBreak : Coverage(point + direction * distance);
+                }
                 if (approach / Samples.Length + turnCost + jitter >= bestCost) continue;
-                Vector3 breakPoint = point + direction * breakDistance;
                 float exitExposure = float.MaxValue;
                 Vector3 exit = direction;
                 foreach (Vector2 turn in ExitTurns)
                 {
-                    if (exitExposure == 0f) break;
+                    if (exitExposure == atBreak) break;
                     Vector3 candidate = ExitFor(direction, turn);
                     if (Vector3.Dot(candidate, normal) < 0f) continue;
-                    float exposure = 0f;
-                    foreach (float sample in Samples)
+                    float exposure = atBreak;
+                    for (int i = 1; i < Samples.Length; i++)
                     {
-                        exposure += Coverage(breakPoint + candidate * (start * (1f - sample)));
+                        exposure += Coverage(breakPoint + candidate * (start * (1f - Samples[i])));
                         if (exposure >= exitExposure) break;
                     }
                     if (exposure < exitExposure)
@@ -264,19 +269,14 @@ namespace SpaceAI2
                 ShipTurret turret = part.Turret;
                 if (turret == null || part.IsDestroyed || !turret.isActiveAndEnabled || turret.Weapon == null) continue;
                 if (turret.Role == TurretRole.Main) continue;
-                float range = turret.Weapon.Range;
-                defenses.Add((turret, turret.transform.position, range * range, turret.Role == TurretRole.Flak ? 1.5f : 1f));
+                defenses.Add(turret.CaptureCoverage());
             }
         }
 
         private float Coverage(Vector3 point)
         {
             float coverage = 0f;
-            foreach (var gun in defenses)
-            {
-                if ((point - gun.position).sqrMagnitude > gun.rangeSq) continue;
-                if (gun.turret.CanReach(point)) coverage += gun.weight;
-            }
+            foreach (var gun in defenses) coverage += gun.At(point);
             return coverage;
         }
 

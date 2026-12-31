@@ -179,6 +179,70 @@ namespace SpaceAI2
             return IsClear(transform.position, point - transform.position, Vector3.Distance(transform.position, point));
         }
 
+        // A fighter tests hundreds of points against the same mount during a single attack plan.
+        // Keep the exact traverse and hull tests, but reject rays outside each collider's enclosing cone.
+        internal sealed class Coverage
+        {
+            private readonly ShipTurret turret;
+            private readonly (Collider collider, Vector3 offset, float minProjection)[] blockers;
+            private int count;
+            private Vector3 origin;
+            private Quaternion inverse;
+            private float rangeSq;
+            private float weight;
+
+            internal Coverage(ShipTurret turret)
+            {
+                this.turret = turret;
+                blockers = new (Collider, Vector3, float)[turret.hull.Length];
+            }
+
+            internal void Capture()
+            {
+                Transform mount = turret.transform;
+                origin = mount.position;
+                inverse = Quaternion.Inverse(mount.rotation);
+                rangeSq = turret.weapon.Range * turret.weapon.Range;
+                weight = turret.role == TurretRole.Flak ? 1.5f : 1f;
+                count = 0;
+                foreach (Collider collider in turret.hull)
+                {
+                    if (!collider.enabled) continue;
+                    Bounds bounds = collider.bounds;
+                    Vector3 offset = bounds.center - origin;
+                    float tangentSq = offset.sqrMagnitude - bounds.extents.sqrMagnitude;
+                    float minProjection = tangentSq > 0f ? Mathf.Sqrt(tangentSq) - 0.001f : float.NegativeInfinity;
+                    blockers[count++] = (collider, offset, minProjection);
+                }
+            }
+
+            internal float At(Vector3 point)
+            {
+                Vector3 offset = point - origin;
+                float distanceSq = offset.sqrMagnitude;
+                if (distanceSq > rangeSq || !turret.InLocalArc(inverse * offset, out _, out _)) return 0f;
+                var ray = new Ray(origin, offset);
+                Vector3 direction = ray.direction;
+                float distance = Mathf.Sqrt(distanceSq);
+                for (int i = 0; i < count; i++)
+                {
+                    ref readonly var blocker = ref blockers[i];
+                    if (Vector3.Dot(direction, blocker.offset) < blocker.minProjection) continue;
+                    if (blocker.collider.Raycast(ray, out _, distance)) return 0f;
+                }
+                return weight;
+            }
+        }
+
+        private Coverage coverage;
+
+        internal Coverage CaptureCoverage()
+        {
+            coverage ??= new Coverage(this);
+            coverage.Capture();
+            return coverage;
+        }
+
         // Traverse sector: the yaw arc at the elevation limits, out to the weapon's range.
         private void OnDrawGizmosSelected()
         {
@@ -442,9 +506,11 @@ namespace SpaceAI2
             bestScore = score;
         }
 
-        private bool InArc(Vector3 worldDirection, out float wantedYaw, out float wantedPitch)
+        private bool InArc(Vector3 worldDirection, out float wantedYaw, out float wantedPitch) =>
+            InLocalArc(Quaternion.Inverse(transform.rotation) * worldDirection, out wantedYaw, out wantedPitch);
+
+        private bool InLocalArc(Vector3 local, out float wantedYaw, out float wantedPitch)
         {
-            Vector3 local = Quaternion.Inverse(transform.rotation) * worldDirection;
             wantedYaw = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
             wantedPitch = Mathf.Atan2(local.y, new Vector2(local.x, local.z).magnitude) * Mathf.Rad2Deg;
             // Converting an exact boundary direction back to mount space can lose a few ulps.

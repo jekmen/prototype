@@ -33,7 +33,7 @@ namespace SpaceAI2
         private const float JoustAimError = 2.5f;
 
         private static readonly List<CombatBrain> active = new List<CombatBrain>();
-        // Who is on whom, gathered once per frame so target selection does not loop over every brain per enemy.
+        // Rebuild on the first scan of a frame, then publish changes before the next pilot decides.
         private static readonly Dictionary<(int side, SpaceShip target), int> engaged = new Dictionary<(int, SpaceShip), int>();
         private static readonly Dictionary<SpaceShip, CombatBrain> brainOf = new Dictionary<SpaceShip, CombatBrain>();
         private static int engagedFrame = -1;
@@ -144,6 +144,7 @@ namespace SpaceAI2
         private void OnEnable()
         {
             active.Add(this);
+            brainOf[ship] = this;
             if (health != null) health.Damaged += OnDamaged;
             current = null;
             context.Target = null;
@@ -173,6 +174,8 @@ namespace SpaceAI2
 
         private void OnDisable()
         {
+            if (engagedFrame == Time.frameCount && Target != null) CountTarget(ship.Side, Target, -1);
+            brainOf.Remove(ship);
             active.Remove(this);
             if (health != null) health.Damaged -= OnDamaged;
         }
@@ -207,7 +210,13 @@ namespace SpaceAI2
             {
                 using var targetScope = TargetMarker.Auto();
                 SpaceShip previous = context.Target;
-                SelectTarget();
+                context.Target = SelectTarget();
+                if (engagedFrame == Time.frameCount && previous != context.Target)
+                {
+                    int side = ship.Side;
+                    if (previous != null) CountTarget(side, previous, -1);
+                    if (context.HasTarget) CountTarget(side, context.Target, 1);
+                }
                 SelectSubsystem();
                 targetTimer = targetInterval;
                 if (context.Target != previous)
@@ -348,75 +357,83 @@ namespace SpaceAI2
             BehaviorChanged?.Invoke(this, previous, next);
         }
 
-        private void SelectTarget()
+        private SpaceShip SelectTarget()
         {
-            if (engagement == Engagement.Flee || engagement == Engagement.Passive)
-            {
-                context.Target = null;
-                return;
-            }
-
-            SpaceShip forced = ForcedTarget;
-            if (IsAlive(forced) && ship.IsEnemy(forced))
-            {
-                context.Target = forced;
-                return;
-            }
-
+            if (engagement == Engagement.Flee || engagement == Engagement.Passive) return null;
+            if (IsAlive(ForcedTarget) && ship.IsEnemy(ForcedTarget)) return ForcedTarget;
             Formation formation = Formation;
             if (formation != null && formation.Order == SquadOrder.Attack && IsAlive(formation.OrderTarget))
-            {
-                context.Target = formation.OrderTarget;
-                return;
-            }
+                return formation.OrderTarget;
 
+            if (!SpaceAIWorld.TryGet(out SpaceAIWorld world)) return null;
+            Vector3 position = ship.Snapshot.Position;
+            SpaceShip held = Target;
+            // A committed pilot can validate one contact instead of scoring the whole sensor volume.
+            if (IsAlive(held) && Time.time - targetSince < targetCommitTime &&
+                context.TimeSinceFiringChance < context.Profile.Patience &&
+                (held.Snapshot.Position - position).sqrMagnitude <= sensorRange * sensorRange &&
+                ship.IsEnemy(held) && (formation == null || formation.MayEngage(held)) && MayFight(held, VictimOf(held)))
+                return held;
+
+            Vector3 forward = ship.Snapshot.Forward;
+            world.Registry.Query(position, sensorRange, scratch);
+            RefreshEngagement();
+            int side = ship.Side;
+            float weaponRange = WeaponRange();
+            float teamwork = context.Profile.Teamwork;
+            bool hitRecently = Time.time - lastDamageTime < RecentDamageTime * 2f;
             SpaceShip best = null;
-            SpaceShip held = IsAlive(context.Target) ? context.Target : null;
+            float bestScore = float.MinValue;
             float heldScore = float.MinValue;
-            if (SpaceAIWorld.TryGet(out SpaceAIWorld world))
+            foreach (SpaceShip enemy in scratch)
             {
-                Vector3 position = ship.Position;
-                Vector3 forward = ship.Forward;
-                world.Registry.Query(position, sensorRange, scratch);
-                RefreshEngagement();
-                float weaponRange = WeaponRange();
-                float bestScore = float.MinValue;
-                foreach (SpaceShip enemy in scratch)
+                if (!ship.IsEnemy(enemy) || !enemy.isActiveAndEnabled) continue;
+                if (formation != null && !formation.MayEngage(enemy)) continue;
+                SpaceShip victim = VictimOf(enemy);
+                if (!MayFight(enemy, victim)) continue;
+                ref readonly ShipSnapshot state = ref enemy.Snapshot;
+                Vector3 offset = state.Position - position;
+                float distance = Mathf.Max(offset.magnitude, 0.01f);
+                Vector3 direction = offset / distance;
+                bool holding = ReferenceEquals(enemy, held);
+                bool hitMe = hitRecently && ReferenceEquals(enemy, lastAttacker);
+                ShipHealth enemyHealth = enemy.Health;
+                float damage = enemyHealth != null ? 1f - enemyHealth.Hull / enemyHealth.MaxHull : 0f;
+                float score = 1f - distance / sensorRange + 0.3f * Vector3.Dot(forward, direction);
+                // Only enemies facing us within the threat cone need an angle calculation.
+                if (distance < weaponRange * 1.3f && Vector3.Dot(state.Forward, -direction) > 0.866f)
+                    score += 0.8f * Mathf.Clamp01(1f - Vector3.Angle(state.Forward, -direction) / 30f);
+                if (hitMe) score += 0.5f;
+                score += 0.3f * damage;
+
+                engaged.TryGetValue((side, enemy), out int allies);
+                if (holding) allies--;
+                if (enemy.Subsystems.Count > 0)
                 {
-                    if (!ship.IsEnemy(enemy) || !enemy.isActiveAndEnabled) continue;
-                    if (formation != null && !formation.MayEngage(enemy)) continue;
-                    if (!MayFight(enemy)) continue;
-                    ref readonly ShipSnapshot state = ref enemy.Snapshot;
-                    Vector3 offset = state.Position - position;
-                    float distance = Mathf.Max(offset.magnitude, 0.01f);
-
-                    float score = 1f - distance / sensorRange;
-                    score += 0.3f * Vector3.Dot(forward, offset / distance);
-                    // Graded, not a step: a crowd sweeps noses across the pilot all the time.
-                    if (distance < weaponRange * 1.3f) score += 0.8f * Mathf.Clamp01(1f - Vector3.Angle(state.Forward, -offset) / 30f);
-                    if (enemy == lastAttacker && Time.time - lastDamageTime < RecentDamageTime * 2f) score += 0.5f;
-                    ShipHealth enemyHealth = enemy.Health;
-                    if (enemyHealth != null) score += 0.3f * (1f - enemyHealth.Hull / enemyHealth.MaxHull);
-                    if (enemy == held) score += 0.3f;
-                    score += AlliesInvolved(enemy);
-
-                    if (enemy == held) heldScore = score;
-                    if (score > bestScore)
-                    {
-                        best = enemy;
-                        bestScore = score;
-                    }
+                    // Large hulls support simultaneous passes on different subsystems.
+                    score -= 0.25f * allies;
+                }
+                else
+                {
+                    bool cover = NeedsCover(enemy, victim, weaponRange);
+                    bool finish = damage >= 0.65f && enemyHealth.Shield <= 0f && distance <= weaponRange;
+                    if (cover) score += 0.35f + 0.55f * teamwork;
+                    score -= PursuitPenalty(allies, teamwork, cover || finish || hitMe, hitMe);
                 }
 
-                // Every brain re-scores the same crowd on its own beat, so without commitment wings herd from one enemy to the next.
-                if (held != null && heldScore > float.MinValue && best != held)
+                if (holding)
                 {
-                    bool committed = Time.time - targetSince < targetCommitTime &&
-                                     context.TimeSinceFiringChance < context.Profile.Patience;
-                    if (committed || bestScore < heldScore + targetSwitchMargin) best = held;
+                    score += 0.3f;
+                    heldScore = score;
+                }
+                if (score > bestScore)
+                {
+                    best = enemy;
+                    bestScore = score;
                 }
             }
-            context.Target = best;
+
+            return heldScore > float.MinValue && bestScore < heldScore + targetSwitchMargin ? held : best;
         }
 
         /// <summary>
@@ -489,15 +506,36 @@ namespace SpaceAI2
             return value;
         }
 
-        /// <summary>Bonus for an enemy attacking an ally, penalty for one allies are already on, so a wing spreads out.</summary>
-        private float AlliesInvolved(SpaceShip enemy)
+        private bool NeedsCover(SpaceShip enemy, SpaceShip victim, float range)
         {
-            engaged.TryGetValue((ship.Side, enemy), out int allies);
-            if (ReferenceEquals(context.Target, enemy)) allies--;
-            float score = -0.25f * allies;
-            SpaceShip victim = brainOf.TryGetValue(enemy, out CombatBrain enemyBrain) && enemyBrain != null ? enemyBrain.Target : null;
-            if (victim != null && victim != ship && !ship.IsEnemy(victim)) score += 0.4f;
-            return score;
+            if (ReferenceEquals(victim, ship) || !IsAlive(victim)) return false;
+            if (ReferenceEquals(victim, EscortTarget)) return true;
+
+            ref readonly ShipSnapshot ally = ref victim.Snapshot;
+            Vector3 offset = ally.Position - enemy.Snapshot.Position;
+            float distanceSq = offset.sqrMagnitude;
+            if (distanceSq > range * range) return false;
+            // In the ally's rear cone, nose on the ally. A passing head-on contact needs no rescue.
+            float distance = Mathf.Sqrt(distanceSq);
+            return Vector3.Dot(ally.Forward, offset) > 0.5f * distance &&
+                   Vector3.Dot(enemy.Snapshot.Forward, offset) > 0.866f * distance &&
+                   Factions.AreAllied(ship, victim);
+        }
+
+        private static float PursuitPenalty(int allies, float teamwork, bool support, bool underFire)
+        {
+            if (allies <= 0) return 0f;
+            if (allies == 1) return support ? 0.35f : 0.55f + 0.55f * teamwork;
+            // Keep a fallback when every enemy is covered. Self-defense can justify a third fighter.
+            return (underFire ? 1.2f : 2.4f) + 0.4f * teamwork + (allies - 2) * 1.5f;
+        }
+
+        private static void CountTarget(int side, SpaceShip target, int delta)
+        {
+            var key = (side, target);
+            engaged.TryGetValue(key, out int count);
+            if (count + delta > 0) engaged[key] = count + delta;
+            else engaged.Remove(key);
         }
 
         private static void RefreshEngagement()
@@ -505,15 +543,8 @@ namespace SpaceAI2
             if (engagedFrame == Time.frameCount) return;
             engagedFrame = Time.frameCount;
             engaged.Clear();
-            brainOf.Clear();
             foreach (CombatBrain brain in active)
-            {
-                brainOf[brain.ship] = brain;
-                SpaceShip target = brain.Target;
-                if (target == null) continue;
-                engaged.TryGetValue((brain.ship.Side, target), out int count);
-                engaged[(brain.ship.Side, target)] = count + 1;
-            }
+                if (brain.Target != null) CountTarget(brain.ship.Side, brain.Target, 1);
         }
 
         private void FindThreat()
