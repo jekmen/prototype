@@ -49,7 +49,7 @@ namespace SpaceAI2
 
         [Header("Temperament")]
         [Range(0f, 1f)] public float Aggression = 0.5f;
-        [Tooltip("Hull share below which the pilot disengages.")]
+        [Tooltip("Hull share below which a fresh hit makes the pilot more likely to break away briefly.")]
         [Range(0f, 1f)] public float Caution = 0.3f;
         [Tooltip("Seconds of pursuit without a firing chance before the pilot breaks off to reset the fight.")]
         [Min(1f)] public float Patience = 12f;

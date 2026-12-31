@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace SpaceAI2
@@ -23,6 +24,7 @@ namespace SpaceAI2
         private const float WeaveFrequency = 2.2f;
         private static readonly float[] Samples = { 1f, 0.7f, 0.45f, 0.25f, 0.1f };
         private static Vector3[] candidates;
+        private readonly List<(ShipTurret turret, Vector3 position, float rangeSq, float weight)> defenses = new();
 
         private Phase phase;
         private float phaseTime;
@@ -175,25 +177,35 @@ namespace SpaceAI2
             Vector3 bestExit = Quaternion.Inverse(rotation) * normal;
             float bestExposure = 0f;
             float breakDistance = BreakDistance(c);
+            CollectDefenses(target);
             foreach (Vector3 local in Candidates())
             {
                 Vector3 direction = rotation * local;
                 if (Vector3.Dot(direction, normal) < 0.15f) continue;
                 if (part != null && hull != null && Hidden(hull, point, direction, start, part.Radius)) continue;
 
+                // Exposure and wing spacing only add cost. Skip lines that cannot beat the best pass.
+                float turnCost = TurnCost * Vector3.Angle(from, direction) / 180f;
+                float jitter = Random.value * 0.15f;
+                if (turnCost + jitter >= bestCost) continue;
                 float approach = 0f;
                 foreach (float sample in Samples)
-                    approach += Coverage(target, point + direction * Mathf.Max(start * sample, breakDistance));
+                    approach += Coverage(point + direction * Mathf.Max(start * sample, breakDistance));
+                if (approach / Samples.Length + turnCost + jitter >= bestCost) continue;
                 Vector3 breakPoint = point + direction * breakDistance;
                 float exitExposure = float.MaxValue;
                 Vector3 exit = direction;
                 foreach (Vector2 turn in ExitTurns)
                 {
+                    if (exitExposure == 0f) break;
                     Vector3 candidate = ExitFor(direction, turn);
                     if (Vector3.Dot(candidate, normal) < 0f) continue;
                     float exposure = 0f;
                     foreach (float sample in Samples)
-                        exposure += Coverage(target, breakPoint + candidate * (start * (1f - sample)));
+                    {
+                        exposure += Coverage(breakPoint + candidate * (start * (1f - sample)));
+                        if (exposure >= exitExposure) break;
+                    }
                     if (exposure < exitExposure)
                     {
                         exitExposure = exposure;
@@ -202,9 +214,12 @@ namespace SpaceAI2
                 }
                 float total = (approach + exitExposure) / Samples.Length;
 
-                float cost = total + TurnCost * Vector3.Angle(from, direction) / 180f + Random.value * 0.15f;
-                foreach (CombatBrain brain in CombatBrain.Active)
+                float cost = total + turnCost + jitter;
+                if (cost >= bestCost) continue;
+                var active = CombatBrain.Active;
+                for (int i = 0; i < active.Count; i++)
                 {
+                    CombatBrain brain = active[i];
                     if (brain == c.Brain || brain.Target != target || brain.Current is not AttackRunBehavior run) continue;
                     if (Vector3.Angle(run.Direction, direction) < WingSpacingAngle) cost += 0.4f;
                 }
@@ -238,18 +253,29 @@ namespace SpaceAI2
             return hull.Raycast(ray, out RaycastHit hit, start) && hit.distance < start - Mathf.Max(radius * 1.5f, buried);
         }
 
-        /// <summary>Weighted count of the target's working turrets that can fire at this point.</summary>
-        private static float Coverage(SpaceShip target, Vector3 point)
+        // A plan is evaluated in one tick. Snapshot the working guns once for all its samples.
+        private void CollectDefenses(SpaceShip target)
         {
-            float coverage = 0f;
-            foreach (Subsystem part in target.Subsystems)
+            defenses.Clear();
+            var parts = target.Subsystems;
+            for (int i = 0; i < parts.Count; i++)
             {
+                Subsystem part = parts[i];
                 ShipTurret turret = part.Turret;
                 if (turret == null || part.IsDestroyed || !turret.isActiveAndEnabled || turret.Weapon == null) continue;
                 if (turret.Role == TurretRole.Main) continue;
-                if ((point - turret.transform.position).sqrMagnitude > turret.Weapon.Range * turret.Weapon.Range) continue;
-                if (!turret.CanReach(point)) continue;
-                coverage += turret.Role == TurretRole.Flak ? 1.5f : 1f;
+                float range = turret.Weapon.Range;
+                defenses.Add((turret, turret.transform.position, range * range, turret.Role == TurretRole.Flak ? 1.5f : 1f));
+            }
+        }
+
+        private float Coverage(Vector3 point)
+        {
+            float coverage = 0f;
+            foreach (var gun in defenses)
+            {
+                if ((point - gun.position).sqrMagnitude > gun.rangeSq) continue;
+                if (gun.turret.CanReach(point)) coverage += gun.weight;
             }
             return coverage;
         }

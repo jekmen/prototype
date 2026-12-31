@@ -101,6 +101,7 @@ namespace SpaceAI2
 
         public Vector3 PatrolCenter => patrolCenter != null ? patrolCenter.position : hasPatrolPoint ? patrolPoint : spawnPoint;
         public float PatrolRadius => patrolRadius;
+        internal bool RecentlyDamaged => Time.time - lastDamageTime < RecentDamageTime;
 
         public Transform PatrolArea
         {
@@ -152,8 +153,10 @@ namespace SpaceAI2
             context.MergeTarget = null;
             context.LastMerge = float.NegativeInfinity;
             context.ManeuverReadyAt = 0f;
+            context.ExtendReadyAt = 0f;
             context.HasMissile = false;
             context.TimeSinceFiringChance = 0f;
+            lastDamageTime = float.NegativeInfinity;
             lastAttacker = null;
             decisionTimer = UnityEngine.Random.value * 0.3f;
             targetTimer = 0f;
@@ -199,7 +202,7 @@ namespace SpaceAI2
             context.TimeInBehavior += dt;
 
             targetTimer -= dt;
-            bool lost = context.Target != null && !IsAlive(context.Target);
+            bool lost = context.Target is not null && !IsAlive(context.Target);
             if (targetTimer <= 0f || lost)
             {
                 using var targetScope = TargetMarker.Auto();
@@ -209,7 +212,10 @@ namespace SpaceAI2
                 targetTimer = targetInterval;
                 if (context.Target != previous)
                 {
+                    // A live target can leave sensor range or the area an escort protects.
+                    lost |= !context.HasTarget;
                     targetSince = Time.time;
+                    context.TimeSinceFiringChance = 0f;
                     if (IsAlive(previous) && context.Target != null) TargetSwitches++;
                     TargetChanged?.Invoke(this, context.Target);
                 }
@@ -303,11 +309,12 @@ namespace SpaceAI2
         private void Decide()
         {
             PilotProfile profile = context.Profile;
+            bool canContinue = current != null && !current.Finished && (context.HasTarget || !current.Offensive);
             CombatBehavior best = null;
             float bestScore = float.MinValue;
             foreach (CombatBehavior behavior in behaviors)
             {
-                if (behavior == current && behavior.Finished)
+                if (behavior == current && !canContinue)
                 {
                     behavior.LastScore = 0f;
                     continue;
@@ -327,7 +334,7 @@ namespace SpaceAI2
             }
 
             if (best == current) return;
-            bool committed = current != null && !current.Finished && context.TimeInBehavior < profile.MinCommitTime && !best.Urgent;
+            bool committed = canContinue && context.TimeInBehavior < profile.MinCommitTime && !best.Urgent;
             if (!committed) Switch(best);
         }
 
@@ -536,7 +543,7 @@ namespace SpaceAI2
                 }
             }
 
-            if (Time.time - lastDamageTime < RecentDamageTime && IsAlive(lastAttacker) && lastAttacker.Subsystems.Count == 0 && context.ThreatLevel < 0.7f)
+            if (RecentlyDamaged && IsAlive(lastAttacker) && lastAttacker.Subsystems.Count == 0 && context.ThreatLevel < 0.7f)
             {
                 context.Threat = lastAttacker;
                 context.ThreatLevel = 0.7f;
@@ -587,7 +594,9 @@ namespace SpaceAI2
 
         private void UpdatePatience(float dt)
         {
-            bool chance = pilot.HasFiringSolution && pilot.GunAimAngle < FiringChanceAngle && context.Distance < context.WeaponRange;
+            if (!context.HasTarget) return;
+            bool chance = pilot.FireTarget == context.Target && pilot.HasFiringSolution &&
+                          pilot.GunAimAngle < FiringChanceAngle && context.Distance < context.WeaponRange;
             if (chance) context.TimeSinceFiringChance = 0f;
             else if (current != null && current.Offensive) context.TimeSinceFiringChance += dt;
         }

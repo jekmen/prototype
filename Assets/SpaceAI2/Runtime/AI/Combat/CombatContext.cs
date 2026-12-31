@@ -48,6 +48,7 @@ namespace SpaceAI2
         public SpaceShip MergeTarget;
         public float LastMerge = float.NegativeInfinity;
         internal float ManeuverReadyAt;
+        internal float ExtendReadyAt;
 
         public bool HasTarget => Target != null;
         public Vector3 TargetPoint => Subsystem != null ? Subsystem.AimPoint : Target.Position;

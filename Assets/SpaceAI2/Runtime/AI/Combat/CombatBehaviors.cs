@@ -8,7 +8,7 @@ namespace SpaceAI2
         public abstract string Name { get; }
         /// <summary>May replace the current behavior before its commit time runs out.</summary>
         public virtual bool Urgent => false;
-        /// <summary>Time spent in it counts towards the pilot's patience.</summary>
+        /// <summary>Requires a target and counts towards the pilot's patience.</summary>
         public virtual bool Offensive => false;
         /// <summary>After this many seconds the behavior's score is cut, so the pilot moves on.</summary>
         public virtual float MaxTime => float.PositiveInfinity;
@@ -25,20 +25,29 @@ namespace SpaceAI2
         private readonly float seed = Random.value * 100f;
 
         public override string Name => "Patrol";
-        public override float Score(CombatContext c) => c.HasTarget ? 0.05f : 0.3f;
+        public override float Score(CombatContext c)
+        {
+            if (c.Brain.Order != ShipOrder.Patrol) return 0f;
+            return c.HasTarget ? 0.05f : 0.3f;
+        }
 
         public override void Execute(CombatContext c, float dt)
         {
             Vector3 offset = c.Brain.PatrolCenter - c.Ship.Position;
-            Vector3 direction;
-            if (offset.magnitude > c.Brain.PatrolRadius) direction = offset;
+            float radius = c.Brain.PatrolRadius;
+            float distance = offset.magnitude;
+            if (distance > radius)
+            {
+                bool returning = distance > radius + c.WeaponRange;
+                bool aligned = Vector3.Dot(c.Ship.Forward, offset) > 0.9f * distance;
+                c.Pilot.Direct(offset, returning ? 1f : 0f, returning && aligned);
+            }
             else
             {
                 float t = Time.time * 0.1f;
                 Vector3 wander = new Vector3(Mathf.PerlinNoise(seed, t) - 0.5f, (Mathf.PerlinNoise(t, seed) - 0.5f) * 0.5f, Mathf.PerlinNoise(seed + t, seed) - 0.5f);
-                direction = c.Ship.Forward + wander * 1.5f;
+                c.Pilot.Direct(c.Ship.Forward + wander * 1.5f);
             }
-            c.Pilot.Direct(direction);
             c.Pilot.FireTarget = c.Target;
         }
     }
@@ -186,6 +195,7 @@ namespace SpaceAI2
     /// <summary>Boosts away to regain shields or to reset a fight that is going nowhere.</summary>
     public class ExtendBehavior : CombatBehavior
     {
+        private const float ReengageTime = 5f;
         private Vector3 away;
 
         public override string Name => "Extend";
@@ -193,17 +203,26 @@ namespace SpaceAI2
 
         public override float Score(CombatContext c)
         {
-            if (!c.HasTarget && c.Threat == null) return 0f;
+            if (ClearOfGuns(c)) return 0f;
+            if (c.Brain.Current != this && Time.time < c.ExtendReadyAt) return 0f;
             float score = 0.35f;
             float caution = c.Profile.Caution;
             // After a pass cautious pilots open the distance instead of turning back into a knife fight.
             if (Time.time - c.LastMerge < 4f) score = Mathf.Max(score, 0.45f + 0.5f * (1f - c.Profile.Aggression));
-            if (c.HullShare < caution) score = Mathf.Max(score, 0.75f + 0.3f * (1f - c.HullShare / Mathf.Max(caution, 0.01f)));
+            // Hull damage persists for the whole sortie. Only fresh hits warrant a defensive extension.
+            if (c.HullShare < caution && c.Brain.RecentlyDamaged)
+                score = Mathf.Max(score, 0.75f + 0.3f * (1f - c.HullShare / caution));
             return score;
         }
 
+        private static bool ClearOfGuns(CombatContext c) => c.Threat != null
+            ? c.ThreatDistance >= c.WeaponRange
+            : !c.HasTarget || c.Distance >= c.WeaponRange;
+
         public override void Enter(CombatContext c)
         {
+            Finished = false;
+            c.ExtendReadyAt = Time.time + MaxTime + ReengageTime;
             c.Brain.ResetPatience();
             Vector3 from = c.Threat != null ? c.ToThreat : c.ToTarget;
             away = Vector3.ProjectOnPlane(-from.normalized, Vector3.up) + Random.insideUnitSphere * 0.4f;
@@ -212,8 +231,10 @@ namespace SpaceAI2
 
         public override void Execute(CombatContext c, float dt)
         {
+            Finished = c.TimeInBehavior >= MaxTime || ClearOfGuns(c);
             bool aligned = Vector3.Angle(c.Ship.Forward, away) < 30f;
             c.Pilot.Direct(away, 1f, aligned);
+            c.Pilot.FireTarget = c.Target;
         }
     }
 

@@ -17,6 +17,7 @@ namespace SpaceAI2.Demo
 
         private readonly Queue<string> feed = new Queue<string>();
         private readonly Dictionary<SpaceShip, Pose> spawns = new Dictionary<SpaceShip, Pose>();
+        private readonly List<(CombatBrain brain, SpaceShip charge)> escorts = new List<(CombatBrain, SpaceShip)>();
         private readonly List<(SpaceShip ship, float time)> pending = new List<(SpaceShip, float)>();
         private readonly StringBuilder text = new StringBuilder();
         private GUIStyle style;
@@ -60,6 +61,8 @@ namespace SpaceAI2.Demo
         private void Start()
         {
             foreach (SpaceShip ship in FindObjectsOfType<SpaceShip>()) spawns[ship] = new Pose(ship.transform.position, ship.transform.rotation);
+            foreach (CombatBrain brain in CombatBrain.Active)
+                if (brain.EscortTarget != null) escorts.Add((brain, brain.EscortTarget));
             SpaceAI.OriginShifted += OnOriginShifted;
             Factions.RelationChanged += OnRelationChanged;
             Factions.ShipMarkedHostile += OnShipMarkedHostile;
@@ -108,6 +111,10 @@ namespace SpaceAI2.Demo
                 ship.RestoreSubsystems();
                 if (ship.TryGetComponent(out MissileLauncher launcher)) launcher.Rearm();
                 ship.gameObject.SetActive(true);
+                // Losing the charge completes an escort order. Renew it when this demo brings the charge back.
+                foreach (var assignment in escorts)
+                    if (assignment.charge == ship && assignment.brain != null && assignment.brain.Order == ShipOrder.Patrol)
+                        assignment.brain.Escort(ship);
             }
         }
 

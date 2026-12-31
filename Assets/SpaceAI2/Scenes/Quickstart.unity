@@ -20033,8 +20033,8 @@ PrefabInstance:
       objectReference: {fileID: 2107923654}
     - target: {fileID: 2064686260767741417, guid: 76268af31b18282409760c6a33918ca4,
         type: 3}
-      propertyPath: engagement
-      value: 1
+      propertyPath: escortRadius
+      value: 900
       objectReference: {fileID: 0}
     - target: {fileID: 4615151948090705400, guid: 76268af31b18282409760c6a33918ca4,
         type: 3}
@@ -30630,8 +30630,8 @@ PrefabInstance:
       objectReference: {fileID: 2048267377}
     - target: {fileID: 2064686260767741417, guid: 76268af31b18282409760c6a33918ca4,
         type: 3}
-      propertyPath: engagement
-      value: 1
+      propertyPath: escortRadius
+      value: 900
       objectReference: {fileID: 0}
     - target: {fileID: 4615151948090705400, guid: 76268af31b18282409760c6a33918ca4,
         type: 3}
@@ -34997,8 +34997,8 @@ PrefabInstance:
       objectReference: {fileID: 2107923654}
     - target: {fileID: 2064686260767741417, guid: 76268af31b18282409760c6a33918ca4,
         type: 3}
-      propertyPath: engagement
-      value: 1
+      propertyPath: escortRadius
+      value: 900
       objectReference: {fileID: 0}
     - target: {fileID: 4615151948090705400, guid: 76268af31b18282409760c6a33918ca4,
         type: 3}

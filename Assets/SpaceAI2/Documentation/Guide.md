@@ -55,7 +55,10 @@ All tuning lives in ScriptableObjects (**Create > SpaceAI2 > …**). Examples ar
   obstacles with a forward probe and evasive maneuvers, and keeps clear of friendly traffic.
 - `CombatBrain` decides: every tick it scores behaviors — patrol, intercept, pursuit, yo-yo, defend, extend, head-on,
   merge, formation, missile evasion, attack runs on large ships, orders, flee — and switches with hysteresis. Target selection
-  weighs distance, angle, threat, damage and how many allies already engage that target.
+  weighs distance, angle, threat, damage and how many allies already engage that target. Changing targets resets
+  the pilot's patience. A recent hit on a damaged hull makes a short breakaway more likely. The pilot extends
+  for up to five seconds, stops once clear of gun range and waits at least ten seconds between starts.
+  A patrol that loses contact far from its area boosts back once aligned.
 - `Formation` leads a squad: wingmen hold slots, break off to engage and rejoin. Orders: `HoldFormation()`,
   `Cover()`, `Attack(target)`, `Attack(target, priority)`, `Return()`.
 - Large ships carry `ShipTurret`s (guns, flak, point defense against missiles) and `Subsystem`s (engines, weapons,
@@ -116,6 +119,8 @@ attacking it). `Defend` fights only ships that attack it or its charge. `Flee` n
 from enemies hunting it inside the **Flee Range** (or any enemy at close range), weaving under fire, and returns to
 its route once clear. `Passive` ignores enemies and keeps to its order, leaving them to its turrets; it suits large
 ships. In Quickstart the two freighters fly a loop with `Passive`. Bastion escorts the first freighter. Two fighters escort Bastion and a third escorts the freighter.
+The three fighters intercept enemies within 900 m of their charge or anyone targeting it. The demo restores
+escort orders when the protected ship respawns.
 
 ```csharp
 brain.FollowRoute(tradeRoute);          // from the nearest waypoint
