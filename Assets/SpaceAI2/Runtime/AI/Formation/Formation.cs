@@ -4,12 +4,10 @@ using UnityEngine;
 
 namespace SpaceAI2
 {
-    public enum SquadOrder { HoldFormation, Cover, Attack }
+    public enum SquadOrder { HoldFormation, Cover, Attack, SplitPairs, Regroup }
 
-    /// <summary>
-    /// A leader and wingmen in slots. Wingmen keep station through their combat brain's Formation behavior, break off
-    /// for obstacles, threats or orders and rejoin. Slots close up when wingmen are lost; a wingman takes over a lost leader.
-    /// </summary>
+    /// <summary>A flight of AI wingmen following an AI or player leader. Keep this on an independent object.</summary>
+    [AddComponentMenu("SpaceAI2/Formation")]
     public class Formation : MonoBehaviour
     {
         [SerializeField] private FormationProfile profile;
@@ -17,48 +15,99 @@ namespace SpaceAI2
         [SerializeField] private List<CombatBrain> wingmen = new List<CombatBrain>();
         [Tooltip("Cover: engage enemies within this distance of the leader or attacking the squad.")]
         [SerializeField, Min(0f)] private float coverRadius = 1200f;
+        [Tooltip("In split pairs a wingman breaks pursuit to close back up beyond this distance, in metres.")]
+        [SerializeField, Min(10f)] private float pairRadius = 300f;
+        [Tooltip("While holding formation, narrow to a column when the leader or multiple escorts need to dodge. Restore the selected shape once clear.")]
+        [SerializeField] private bool automaticColumn;
+        [SerializeField, Min(1f)] private float clearDelay = 4f;
 
         private readonly List<CombatBrain> members = new List<CombatBrain>();
-        private readonly Dictionary<CombatBrain, float> brokenSince = new Dictionary<CombatBrain, float>();
-        private readonly List<CombatBrain> scratch = new List<CombatBrain>();
-        private readonly List<int> freeSlots = new List<int>();
+        private readonly FormationLayout layout = new FormationLayout();
         private AIPilot leaderPilot;
+        private SpaceShip trackedLeader;
+        private FormationShape? shapeOverride;
+        private FormationShape previousShape;
+        private float spacing, verticalStep;
+        private bool dirty = true;
+        private Vector3 origin, velocity;
+        private float pairWeight;
+        private float clearAfter;
+        private float regroupTime;
+        private float throttleLimit;
+        private int brokenCount;
 
         public event Action<Formation, CombatBrain> MemberBroke;
-        /// <summary>A wingman is back in its slot; the float is seconds since it broke off.</summary>
+        /// <summary>A wingman is back in its slot. The float is the time away in seconds.</summary>
         public event Action<Formation, CombatBrain, float> MemberRejoined;
         public event Action<Formation, SpaceShip> LeaderChanged;
 
         public FormationProfile Profile
         {
             get => profile;
-            set => profile = value;
+            set
+            {
+                if (profile == value) return;
+                profile = value;
+                shapeOverride = null;
+                dirty = true;
+            }
+        }
+
+        public bool AutomaticColumn { get => automaticColumn; set => automaticColumn = value; }
+        public bool Narrowing { get; private set; }
+        public FormationShape Shape => Order == SquadOrder.SplitPairs ? FormationShape.Pairs : Narrowing ? FormationShape.Column :
+            shapeOverride ?? (profile != null ? profile.Shape : FormationShape.Wedge);
+        public bool IsChanging => layout.Changing;
+
+        /// <summary>Returns the current occupant of a station, or null if unassigned.</summary>
+        public SpaceShip ShipAt(int slot)
+        {
+            CombatBrain pilot = (uint)slot < members.Count ? layout[slot].Pilot : null;
+            return pilot != null ? pilot.Ship : null;
         }
 
         public SpaceShip Leader => leader;
-        /// <summary>Wingmen alive and assigned to slots.</summary>
+        /// <summary>Active wingmen in roster order. Each pilot's Slot identifies its station.</summary>
         public IReadOnlyList<CombatBrain> Members => members;
         public SquadOrder Order { get; private set; }
         public SpaceShip OrderTarget { get; private set; }
-        /// <summary>Subsystem priority for the whole wing; overrides the pilots' own when set.</summary>
         public TargetPriority? Priority { get; set; }
         public Vector3 LeaderVelocity => leader != null ? leader.Velocity : Vector3.zero;
-        public int BrokenCount => brokenSince.Count;
+        public int BrokenCount => brokenCount;
 
         public void Setup(FormationProfile shape, SpaceShip lead, IEnumerable<CombatBrain> wings)
         {
-            profile = shape;
-            leader = lead;
             wingmen.Clear();
-            wingmen.AddRange(wings);
+            if (wings != null)
+                foreach (CombatBrain pilot in wings)
+                    if (pilot != null && !wingmen.Contains(pilot)) wingmen.Add(pilot);
+            Release();
+            Profile = shape;
+            shapeOverride = null;
+            leader = lead;
+            Reserve();
         }
 
+        /// <summary>Change only this flight. Repeating an order does not restart a transition.</summary>
+        public void SetShape(FormationShape shape) => shapeOverride = shape;
+        public void UseProfileShape() => shapeOverride = null;
+        /// <summary>Call after changing a custom profile's offsets from code.</summary>
+        public void RefreshLayout() => dirty = true;
+
         public void HoldFormation() => SetOrder(SquadOrder.HoldFormation, null);
-
-        /// <summary>Same as holding formation: wingmen fly back to their slots and only return fire.</summary>
         public void Return() => HoldFormation();
-
+        /// <summary>Break pursuit to rejoin. Resume normal protection on arrival or after RejoinTime.</summary>
+        public void Regroup() => SetOrder(SquadOrder.Regroup, null);
         public void Cover() => SetOrder(SquadOrder.Cover, null);
+        /// <summary>Pair leaders pick their own targets. Their partners guard them until recalled.</summary>
+        public void SplitPairs() => SetOrder(SquadOrder.SplitPairs, null);
+
+        /// <summary>Slot zero covers the flight leader. Slots 2, 4, ... cover the preceding pilot.</summary>
+        public SpaceShip PairLeader(int slot)
+        {
+            if (Order != SquadOrder.SplitPairs || (uint)slot >= members.Count || (slot & 1) != 0) return null;
+            return slot == 0 ? leader : ShipAt(slot - 1);
+        }
 
         public void Attack(SpaceShip target)
         {
@@ -72,18 +121,300 @@ namespace SpaceAI2
             Attack(target);
         }
 
+        private void SetOrder(SquadOrder order, SpaceShip target)
+        {
+            if (Order == order && OrderTarget == target) return;
+            if (Order == SquadOrder.SplitPairs || order == SquadOrder.SplitPairs) dirty = true;
+            bool resume = Order == SquadOrder.Regroup && order == SquadOrder.HoldFormation;
+            Order = order;
+            OrderTarget = target;
+            regroupTime = 0f;
+            if (!resume) brokenCount = 0;
+            for (int i = 0; i < members.Count; i++)
+            {
+                if (!resume) layout[i].BrokenAt = -1f;
+                if (members[i] != null) members[i].ReconsiderOrders();
+            }
+        }
+
+        public Vector3 SlotPosition(int slot)
+        {
+            if (leader == null || profile == null) return transform.position;
+            if ((uint)slot >= members.Count) return leader.Position + leader.transform.rotation * profile.Slot(slot, Shape);
+            return leader.Position + layout[slot].WorldOffset;
+        }
+
+        public bool IsBroken(CombatBrain member) => member != null && member.Formation == this &&
+            (uint)member.Slot < members.Count && layout[member.Slot].BrokenAt >= 0f;
+
+        internal void GetStation(int slot, out Vector3 position, out Vector3 course, out Vector3 forward)
+        {
+            ref FormationStation station = ref layout[slot];
+            position = origin + station.WorldOffset;
+            course = velocity + station.WorldVelocity;
+            forward = leader.Snapshot.Forward;
+            if (slot > 0 && PairLeader(slot) is SpaceShip partner)
+                forward = Vector3.Lerp(forward, partner.Snapshot.Forward, pairWeight).normalized;
+        }
+
+        internal bool MayEngage(SpaceShip enemy, SpaceShip pilot, SpaceShip partner, SpaceShip victim)
+        {
+            if (partner == null) return Allows(enemy, victim);
+            // Only leave station for a direct threat to the element. Limit the pursuit to the pair.
+            if (victim != pilot && victim != partner) return false;
+            float radius = Mathf.Max(pairRadius, profile.Spacing * 2f);
+            return (pilot.Snapshot.Position - partner.Snapshot.Position).sqrMagnitude <= radius * radius &&
+                (enemy.Snapshot.Position - partner.Snapshot.Position).sqrMagnitude <= coverRadius * coverRadius;
+        }
+
+        public bool MayEngage(SpaceShip enemy) => enemy != null && Allows(enemy, CombatBrain.VictimOf(enemy));
+
+        private bool Allows(SpaceShip enemy, SpaceShip victim)
+        {
+            switch (Order)
+            {
+                case SquadOrder.Regroup: return false;
+                case SquadOrder.HoldFormation: return Protects(victim);
+                case SquadOrder.Cover: return Protects(victim) || leader != null && (enemy.Position - leader.Position).sqrMagnitude < coverRadius * coverRadius;
+                default: return true;
+            }
+        }
+
+        public bool Attacks(SpaceShip enemy) => enemy != null && Protects(CombatBrain.VictimOf(enemy));
+
+        private bool Protects(SpaceShip victim) =>
+            victim != null && (victim == leader || CombatBrain.BelongsTo(victim, this));
+
+        private void OnEnable()
+        {
+            Reserve();
+            SpaceAIWorld.Instance.Add(this);
+        }
+
+        private void Reserve()
+        {
+            layout.Reserve(wingmen.Count);
+            if (members.Capacity < wingmen.Count) members.Capacity = wingmen.Count;
+        }
+
+        private void OnValidate() => dirty = true;
+
+        private void OnDisable()
+        {
+            if (SpaceAIWorld.TryGet(out SpaceAIWorld world)) world.Remove(this);
+            Release();
+        }
+
+        private static void Detach(CombatBrain brain)
+        {
+            brain.Formation = null;
+            brain.Slot = -1;
+            brain.ReconsiderOrders();
+        }
+
+        private void Release()
+        {
+            foreach (CombatBrain member in members)
+                if (member != null && member.Formation == this) Detach(member);
+            members.Clear();
+            layout.Reset();
+            Narrowing = false;
+            pairWeight = 0f;
+            regroupTime = 0f;
+            brokenCount = 0;
+            if (leaderPilot != null) leaderPilot.FormationThrottle = 1f;
+            leaderPilot = null;
+            trackedLeader = null;
+            dirty = true;
+        }
+
+        internal void Tick(float dt)
+        {
+            if (profile == null)
+            {
+                if (members.Count != 0 || trackedLeader != null) Release();
+                return;
+            }
+
+            // Inspector array expansion can duplicate the last entry. Do this once per edit,
+            // otherwise the roster comparison would trigger a rebuild every frame.
+            if (dirty)
+                for (int i = wingmen.Count - 1; i > 0; i--)
+                    if (wingmen[i] != null && wingmen.IndexOf(wingmen[i]) < i) wingmen.RemoveAt(i);
+
+            if (!IsAlive(leader))
+            {
+                PromoteLeader();
+                if (!IsAlive(leader) || !isActiveAndEnabled) return;
+            }
+
+            bool changedLeader = trackedLeader != leader;
+            if (changedLeader)
+            {
+                if (leaderPilot != null) leaderPilot.FormationThrottle = 1f;
+                trackedLeader = leader;
+                leader.TryGetComponent(out leaderPilot);
+                throttleLimit = profile.LeaderThrottle;
+            }
+
+            if (Order == SquadOrder.Attack && (!IsAlive(OrderTarget) || !leader.IsEnemy(OrderTarget))) HoldFormation();
+            bool rosterChanged = RefreshMembers();
+            bool holding = Order == SquadOrder.HoldFormation || Order == SquadOrder.Regroup;
+            Narrowing = automaticColumn && holding && members.Count != 0 && NeedsColumn();
+            FormationShape shape = Shape;
+            bool remap = changedLeader || dirty || previousShape != shape || spacing != profile.Spacing || verticalStep != profile.VerticalStep;
+            if (rosterChanged || remap)
+            {
+                if (!changedLeader && pairWeight > 0f && Order != SquadOrder.SplitPairs)
+                    layout.RebasePairs(profile.BreakDistance);
+                if (changedLeader && Order == SquadOrder.SplitPairs) pairWeight = 1f;
+                layout.Rebuild(this, shape, changedLeader, remap);
+                previousShape = shape;
+                spacing = profile.Spacing;
+                verticalStep = profile.VerticalStep;
+                dirty = false;
+            }
+            origin = leader.Snapshot.Position;
+            velocity = leader.Snapshot.Velocity;
+            layout.Advance(leader.transform.rotation, profile.FrameTurnRate, dt);
+            if (Order == SquadOrder.SplitPairs)
+            {
+                pairWeight = Mathf.MoveTowards(pairWeight, 1f, dt);
+                layout.AdvancePairs(leader.Snapshot, pairWeight, profile.FrameTurnRate, dt);
+            }
+            else pairWeight = 0f;
+            if (holding)
+            {
+                bool together = UpdateBreaks();
+                if (Order == SquadOrder.Regroup)
+                {
+                    regroupTime += dt;
+                    if ((together && !layout.Changing) || regroupTime >= profile.RejoinTime) HoldFormation();
+                }
+            }
+            if (leaderPilot != null)
+            {
+                float limit = !holding || members.Count == 0 ? 1f :
+                    brokenCount > 0 ? profile.WaitThrottle : profile.LeaderThrottle;
+                throttleLimit = Mathf.MoveTowards(throttleLimit, limit, dt * 1.5f);
+                leaderPilot.FormationThrottle = throttleLimit;
+            }
+        }
+
+        private bool NeedsColumn()
+        {
+            // Reuse the pilots' staggered obstacle probes. Individual avoidance remains immediate.
+            int dodging = 0;
+            foreach (CombatBrain pilot in members)
+                if (pilot.Context.Pilot.Maneuver != ManeuverKind.None) dodging++;
+            if ((leaderPilot != null && leaderPilot.Maneuver != ManeuverKind.None) ||
+                dodging >= Mathf.Max(1, (members.Count + 2) / 3))
+            {
+                clearAfter = Time.time + clearDelay;
+                return true;
+            }
+            return Narrowing && Time.time < clearAfter;
+        }
+
+        private void PromoteLeader()
+        {
+            CombatBrain heir = null;
+            foreach (CombatBrain wingman in wingmen)
+                if (Available(wingman) && (heir == null || (uint)wingman.Slot < (uint)heir.Slot)) heir = wingman;
+            if (heir == null)
+            {
+                if (members.Count != 0 || trackedLeader != null) Release();
+                return;
+            }
+
+            // Preserve a disabled AI leader as a reserve wingman if its ship respawns.
+            int index = wingmen.IndexOf(heir);
+            wingmen[index] = leader != null && leader.TryGetComponent(out CombatBrain former) ? former : null;
+            if (wingmen[index] != null) heir.TakeOverNavigation(wingmen[index]);
+            leader = heir.Ship;
+            Detach(heir);
+            LeaderChanged?.Invoke(this, leader);
+        }
+
+        private bool Available(CombatBrain pilot) => IsAlive(pilot) && pilot.Ship != null &&
+            pilot.Ship.isActiveAndEnabled && (pilot.Formation == null || pilot.Formation == this);
+
+        private bool RefreshMembers()
+        {
+            // The common case is a linear comparison, no search for free slots.
+            int active = 0;
+            bool changed = false;
+            foreach (CombatBrain pilot in wingmen)
+            {
+                if (!Available(pilot) || pilot.Ship == leader) continue;
+                if (active >= members.Count || members[active] != pilot || pilot.Formation != this)
+                {
+                    changed = true;
+                    break;
+                }
+                active++;
+            }
+            if (!changed && active == members.Count) return false;
+
+            foreach (CombatBrain old in members)
+                if (old != null && old.Formation == this &&
+                    (!Available(old) || old.Ship == leader || !wingmen.Contains(old))) Detach(old);
+            members.Clear();
+            foreach (CombatBrain pilot in wingmen)
+            {
+                if (!Available(pilot) || pilot.Ship == leader) continue;
+                if (pilot.Formation != this)
+                {
+                    pilot.Formation = this;
+                    pilot.Slot = -1;
+                    pilot.ReconsiderOrders();
+                }
+                members.Add(pilot);
+            }
+            return true;
+        }
+
+        private bool UpdateBreaks()
+        {
+            float join = profile.JoinDistance * profile.JoinDistance;
+            float leave = Mathf.Max(join, profile.BreakDistance * profile.BreakDistance);
+            brokenCount = 0;
+            bool together = true;
+            for (int i = 0; i < members.Count; i++)
+            {
+                ref FormationStation s = ref layout[i];
+                float error = (origin + s.WorldOffset - s.Pilot.Ship.Snapshot.Position).sqrMagnitude;
+                if (error >= join) together = false;
+                if (s.BrokenAt >= 0f)
+                {
+                    if (error >= join) { brokenCount++; continue; }
+                    float elapsed = Time.time - s.BrokenAt;
+                    s.BrokenAt = -1f;
+                    MemberRejoined?.Invoke(this, s.Pilot, elapsed);
+                }
+                else if (error > leave)
+                {
+                    s.BrokenAt = Time.time;
+                    brokenCount++;
+                    MemberBroke?.Invoke(this, s.Pilot);
+                }
+            }
+            return together;
+        }
+
+        private static bool IsAlive(Behaviour component) => component != null && component.isActiveAndEnabled;
+
         private void OnDrawGizmosSelected()
         {
             if (leader == null || profile == null) return;
-            int count = Mathf.Max(wingmen.Count, members.Count);
-            float size = leader.Radius;
+            int count = Application.isPlaying ? members.Count : wingmen.Count;
             for (int i = 0; i < count; i++)
             {
                 Vector3 slot = SlotPosition(i);
                 Gizmos.color = new Color(0.3f, 0.9f, 1f, 0.7f);
-                Gizmos.DrawWireCube(slot, Vector3.one * size);
+                Gizmos.DrawWireCube(slot, Vector3.one * leader.Radius);
                 Gizmos.DrawLine(leader.Position, slot);
-                CombatBrain wing = i < members.Count ? members[i] : i < wingmen.Count ? wingmen[i] : null;
+                CombatBrain wing = Application.isPlaying ? layout[i].Pilot : wingmen[i];
                 if (wing == null) continue;
                 Gizmos.color = IsBroken(wing) ? Color.red : Color.green;
                 Gizmos.DrawLine(slot, wing.transform.position);
@@ -91,149 +422,5 @@ namespace SpaceAI2
             Gizmos.color = new Color(0.3f, 0.9f, 1f, 0.15f);
             Gizmos.DrawWireSphere(leader.Position, coverRadius);
         }
-
-        public Vector3 SlotPosition(int slot) => leader.Position + leader.transform.rotation * profile.Slot(slot);
-
-        public bool IsBroken(CombatBrain member) => brokenSince.ContainsKey(member);
-
-        /// <summary>
-        /// Whether the current order lets wingmen pick this enemy as a target. Holding formation still returns fire
-        /// at enemies attacking the squad; cover also takes enemies close to the leader; attack takes anyone.
-        /// </summary>
-        public bool MayEngage(SpaceShip enemy)
-        {
-            switch (Order)
-            {
-                case SquadOrder.HoldFormation: return Attacks(enemy);
-                case SquadOrder.Cover: return Attacks(enemy) || leader != null && (enemy.Position - leader.Position).sqrMagnitude < coverRadius * coverRadius;
-                default: return true;
-            }
-        }
-
-        /// <summary>Whether this enemy is targeting the leader or a wingman.</summary>
-        public bool Attacks(SpaceShip enemy)
-        {
-            if (!enemy.TryGetComponent(out CombatBrain brain) || brain.Target == null) return false;
-            if (brain.Target == leader) return true;
-            foreach (CombatBrain member in members)
-                if (brain.Target == member.Ship) return true;
-            return false;
-        }
-
-        private void SetOrder(SquadOrder order, SpaceShip target)
-        {
-            Order = order;
-            OrderTarget = target;
-            brokenSince.Clear();
-        }
-
-        private void OnDisable()
-        {
-            foreach (CombatBrain wingman in wingmen)
-                if (wingman != null && wingman.Formation == this) wingman.Formation = null;
-            members.Clear();
-            brokenSince.Clear();
-            if (leaderPilot != null) leaderPilot.MaxThrottle = 1f;
-        }
-
-        private void Update()
-        {
-            if (profile == null) return;
-            if (!IsAlive(leader)) PromoteLeader();
-            if (leader == null) return;
-            if (leaderPilot == null || leaderPilot.Ship != leader) leaderPilot = leader.GetComponent<AIPilot>();
-            if (Order == SquadOrder.Attack && !IsAlive(OrderTarget)) HoldFormation();
-
-            RefreshMembers();
-            if (Order == SquadOrder.HoldFormation) UpdateBreaks();
-            if (leaderPilot != null)
-                leaderPilot.MaxThrottle = Order != SquadOrder.HoldFormation ? 1f : brokenSince.Count > 0 ? profile.WaitThrottle : profile.LeaderThrottle;
-        }
-
-        private void PromoteLeader()
-        {
-            if (leaderPilot != null) leaderPilot.MaxThrottle = 1f;
-            leaderPilot = null;
-            leader = null;
-            CombatBrain heir = null;
-            foreach (CombatBrain wingman in wingmen)
-                if (IsAlive(wingman) && (heir == null || wingman.Slot < heir.Slot)) heir = wingman;
-            if (heir == null) return;
-
-            wingmen.Remove(heir);
-            members.Remove(heir);
-            brokenSince.Remove(heir);
-            heir.Formation = null;
-            leader = heir.Ship;
-            LeaderChanged?.Invoke(this, leader);
-        }
-
-        /// <summary>Keeps slots stable; wingmen past the end move into the nearest free slots left by losses.</summary>
-        private void RefreshMembers()
-        {
-            members.Clear();
-            foreach (CombatBrain wingman in wingmen)
-            {
-                if (!IsAlive(wingman)) continue;
-                if (wingman.Formation != this)
-                {
-                    wingman.Formation = this;
-                    wingman.Slot = int.MaxValue;
-                }
-                members.Add(wingman);
-            }
-
-            freeSlots.Clear();
-            for (int slot = 0; slot < members.Count; slot++)
-            {
-                bool taken = false;
-                foreach (CombatBrain member in members)
-                    if (member.Slot == slot) taken = true;
-                if (!taken) freeSlots.Add(slot);
-            }
-            foreach (int slot in freeSlots)
-            {
-                CombatBrain nearest = null;
-                float nearestDistance = float.MaxValue;
-                Vector3 position = SlotPosition(slot);
-                foreach (CombatBrain member in members)
-                {
-                    if (member.Slot < members.Count) continue;
-                    float distance = (member.Ship.Position - position).sqrMagnitude;
-                    if (distance < nearestDistance)
-                    {
-                        nearest = member;
-                        nearestDistance = distance;
-                    }
-                }
-                if (nearest != null) nearest.Slot = slot;
-            }
-
-            scratch.Clear();
-            foreach (CombatBrain broken in brokenSince.Keys)
-                if (!members.Contains(broken)) scratch.Add(broken);
-            foreach (CombatBrain gone in scratch) brokenSince.Remove(gone);
-        }
-
-        private void UpdateBreaks()
-        {
-            foreach (CombatBrain member in members)
-            {
-                float error = Vector3.Distance(SlotPosition(member.Slot), member.Ship.Position);
-                if (brokenSince.TryGetValue(member, out float since))
-                {
-                    if (error >= profile.JoinDistance) continue;
-                    brokenSince.Remove(member);
-                    MemberRejoined?.Invoke(this, member, Time.time - since);
-                }
-                else if (error > profile.BreakDistance)
-                {
-                    brokenSince[member] = Time.time;
-                    MemberBroke?.Invoke(this, member);
-                }
-            }
-        }
-
-        private static bool IsAlive(Component component) => component != null && component.gameObject.activeInHierarchy;
     }
 }

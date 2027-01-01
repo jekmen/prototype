@@ -159,6 +159,8 @@ namespace SpaceAI2
 
         /// <summary>Caps the throttle, e.g. so a formation leader leaves wingmen speed in reserve. No boost below 1.</summary>
         public float MaxThrottle { get; set; } = 1f;
+        // Flight pacing must not overwrite an external throttle limit or block emergency thrust.
+        internal float FormationThrottle { get; set; } = 1f;
 
         public float PursuitRange
         {
@@ -283,7 +285,12 @@ namespace SpaceAI2
             else
             {
                 input.Throttle = intent.Throttle;
-                input.Boost = intent.Boost && MaxThrottle >= 1f;
+                float limitThrottle = FormationThrottle;
+                if (limitThrottle < 1f && brain is CombatBrain combat &&
+                    (combat.Formation != null || combat.Current is not (PatrolBehavior or OrderBehavior)))
+                    limitThrottle = 1f;
+                input.Boost = intent.Boost && MaxThrottle >= 1f && limitThrottle >= 1f;
+                input.Throttle = Mathf.Min(input.Throttle, limitThrottle);
             }
 
             traffic.Apply(ref input, transform.right, avoidance.Active);

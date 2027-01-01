@@ -61,7 +61,7 @@ All tuning lives in ScriptableObjects (**Create > SpaceAI2 > …**). Examples ar
 | `PilotProfile` | Skill: aim error, fire tolerance, spray, turn skill, reaction time, hysteresis and commit time between behaviors, missile warning delay, break timing, aggression, caution, patience, subsystem priority. `PilotAce`, `PilotVeteran`, `PilotRookie` are tuned presets. |
 | `WeaponProfile` | Gun or turret weapon: damage, blast radius (flak), fire rate, muzzle speed, range, spread, tracer look, or a hitscan beam. |
 | `MissileProfile` | Missiles and torpedoes: guidance (heat, radar, unguided), lock time and cone, salvo, speed, turn, fuel, countermeasure resistance, warhead, whether point defense can shoot it, and the model drawn for it (a box without one). |
-| `FormationProfile` | Wedge, echelon, diamond or custom slots, spacing, break-up and rejoin rules. |
+| `FormationProfile` | Eight built-in formations or custom 3D slots, spacing, changes of shape, leader pace and rejoin distances. |
 
 ## How the AI works
 
@@ -74,14 +74,48 @@ All tuning lives in ScriptableObjects (**Create > SpaceAI2 > …**). Examples ar
   A recent hit on a damaged hull makes a short breakaway more likely. The pilot extends
   for up to five seconds, stops once clear of gun range and waits at least ten seconds between starts.
   A patrol that loses contact far from its area boosts back once aligned.
-- `Formation` leads a squad: wingmen hold slots, break off to engage and rejoin. Orders: `HoldFormation()`,
-  `Cover()`, `Attack(target)`, `Attack(target, priority)`, `Return()`.
+- `Formation` assigns stations relative to a leader. Wingmen fly to their stations using their own motors.
+  Their pilots still handle missile threats, traffic and obstacles.
 - Large ships carry `ShipTurret`s (guns, flak, point defense against missiles) and `Subsystem`s (engines, weapons,
   shields) that fighters target by the pilot's or the wing's priority. Set `CombatBrain.PriorityOverride` (for
   example `TargetPriority.Turrets`) to make a pilot hit only that kind of part; it moves on to the next one as each
   is destroyed. A subsystem's hitbox may sit inside the hull collider: shots that hit the hull carry inward as far
   as the hull's thinnest half and damage the first hitbox on their line. Pilots aiming at a part don't spray, and
   their wing guns converge at the target's range.
+
+### Flights and formations
+
+Put **Formation** on a separate GameObject that survives the loss of the leader. Assign a **Leader**
+(`SpaceShip`, AI or player), the allied **Wingmen** (`CombatBrain`, one entry per pilot) and a profile.
+Start with `Profiles/FormationFlight` for fighters. Give the leader a move order, route or patrol area.
+To build a flight from code, call `flight.Setup(profile, leader, wingmen)` once. The next AI update assigns stations.
+
+| Action | Effect |
+|---|---|
+| `flight.SetShape(FormationShape.Diamond)` | Change this flight's shape. A second command blends from the current station positions and velocities. `UseProfileShape()` restores the shared preset. |
+| `HoldFormation()` or `Return()` | Keep station and defend the flight against attackers. |
+| `Cover()` | Also engage enemies within **Cover Radius** of the leader. |
+| `Attack(target, TargetPriority.Engines)` | Send the wingmen against a hostile ship. Omit the priority to use normal subsystem selection. |
+| `SplitPairs()` | Element leaders pick targets independently. Each partner follows its element and prioritizes attackers threatening its leader. |
+| `Regroup()` | Break pursuit and gather in the selected shape. Normal protection resumes when everyone is in place or **Rejoin Time** expires. Explicit forced targets still take priority. |
+
+**Pairs** as a shape keeps the flight together. **Split pairs** lets the elements separate in combat.
+The leader gets the nearest available wingman. Each remaining element leader then picks the closest free partner.
+Wingmen may fire on their partner's target without leaving station. They break away for direct threats to their
+pair and return when separated by more than **Pair Radius** (at least twice the formation spacing).
+Slot 0 covers the flight leader. Slots 2, 4 and so on cover the preceding station. Use `ShipAt(slot)`
+for the occupant and `PairLeader(slot)` for the ship a pilot is covering. If the leader goes down, a
+surviving pilot takes over its navigation order. A respawned AI leader returns as a wingman.
+
+**Spacing** and **Vertical Step** are in metres. Leave enough clearance for the largest hull and its turn.
+**Transition Time** is a minimum. Long moves take more time according to **Transition Speed**.
+**Frame Turn Rate** limits how quickly the whole formation follows a bank or turn. **Automatic Column**
+narrows a holding or regrouping flight during obstacle avoidance, then restores its shape after **Clear Delay**.
+**Break Distance** marks a straggler and **Join Distance** clears that state. Keep the join distance smaller.
+
+Select the flight in the Scene view to inspect its stations. **Create custom profile from these stations**
+saves a copy with draggable handles in leader space. Editing a shared custom profile affects every flight using it.
+After editing `CustomSlots` in code, call `RefreshLayout()`. In Play mode the inspector also offers live orders.
 
 ### Coordinating attacks
 
@@ -197,6 +231,9 @@ can also be called directly, e.g. by a networking layer.
 
 `SpaceAIWorld` updates all pilots from one `Update`, ships are read through per-frame snapshots, target scoring and
 traffic checks are cached and staggered, and projectiles and missiles are plain arrays stepped by one system each.
+The `SpaceAI.Formations` marker covers station updates between sensing and steering. Each flight reuses
+its buffers. Slot assignment and path separation run when the layout or roster changes. Automatic Column
+reads the existing obstacle maneuvers and adds no physics probes.
 To measure your target hardware, start with the supplied Dogfight scene (ten fighters per side). Use a standalone Development Build and attach the Unity Profiler with Deep Profiling off. Let the pools warm for 15 seconds, then record 60 seconds from the same camera at a fixed resolution, quality level and frame cap. Repeat three times. Record CPU, GPU, editor version, active ships, median and 95th-percentile frame times, GC allocations and the physics cost. Compare changes using the same settings. The camera's `PerformanceOverlay` separates AI, projectile and missile time. Rendering, physics and other scripts also contribute to the total frame cost.
 
 ## Combat effects
@@ -328,7 +365,8 @@ The effect builder preserves the authored corvette muzzle flashes and explosion 
 | Turret Strike | Six fighters attack Reaver. Switch priority between turrets, point defense, engines and hull. Repair the target or switch camera. | 1–4, R, Tab |
 | Corvette Duel | Bastion and Reaver follow opposing patrol routes. Tab changes ships and F3 toggles the AI overlay. Both ships respawn after destruction. | Tab, F3 |
 | Fighter Showcase | Inspect Vigil and Umbra side by side or select one fighter to view its cockpit and fire its guns. | 1–3, C, F, Space, H |
-| Dogfight | 10 vs. 10 in two fields of 300 asteroids each. Spectate either side or take control of a fighter. Four aces carry radar missiles and six veterans carry heat seekers. | Tab, Shift+Tab, F, C, R |
+| Flight School | Two flights of six fighters fly the same course. Watch both from above or ride along with any pilot. | 1–8, Space, P, R, B, V, Tab, C, H, F3 |
+| Dogfight | 10 vs. 10 in two fields of 300 asteroids each. G cycles free combat, split pairs and regroup for four flights. Four aces carry radar missiles and six veterans carry heat seekers. | Tab, Shift+Tab, F, C, G, R |
 | Dogfight Player | Start in a Vigil cockpit. Reaver fights for the pirates. Point the nose at one of its HUD-marked subsystems to lock missiles on it. | C, R |
 
 `PlayerPilot` flies with a mouse stick (W/S throttle, Shift boost, A/D strafe, Q/E roll, Space recenters, Esc frees
@@ -338,6 +376,11 @@ time. `FlightHud` frames the target in yellow while locking and red when locked.
 1.5 gun ranges, dim beyond gun range and turn red when aligned with the sight.
 
 In Fighter Showcase, drag with the left mouse button to orbit and scroll to zoom. Keys 1, 2 and 3 select Vigil, Umbra and the pair. C enters the selected cockpit and F fires the guns. Space toggles rotation and H toggles hints. `ShowcaseLighting` adds a highlight roll-off and quarter-resolution bloom only to this camera. Adjust **Bloom** and **Threshold** or disable the component for an unprocessed view.
+
+In **Flight School**, keys 1–8 select wedge, diamond, line abreast, column, box, echelon, pairs and escort.
+Space toggles the ten-second cycle. P splits the flight into pairs and R recalls them. V switches flights and
+B frames both. Drag with the left mouse button to orbit and scroll to zoom. Tab cycles through the ships and
+back to the overview. C toggles the cockpit while following a ship. H hides the hints and F3 shows AI decisions.
 
 ### Fighter cockpits
 

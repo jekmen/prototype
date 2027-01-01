@@ -70,14 +70,21 @@ namespace SpaceAI2
         public CombatBehavior Current => current;
         public CombatContext Context => context;
         public SpaceShip Target => context.Target;
-        public SpaceShip Ship => ship;
+        // A flight may be assembled by another component before this brain's Awake.
+        public SpaceShip Ship => ship ??= GetComponent<SpaceShip>();
         public int Switches { get; private set; }
         /// <summary>Times the pilot dropped a living target for another one.</summary>
         public int TargetSwitches { get; private set; }
 
         /// <summary>Squad this ship flies in as a wingman, set by the formation.</summary>
         public Formation Formation { get; internal set; }
-        public int Slot { get; internal set; }
+        public int Slot { get; internal set; } = -1;
+
+        internal void ReconsiderOrders()
+        {
+            targetTimer = 0f;
+            decisionTimer = 0f;
+        }
 
         /// <summary>Overrides target selection while it is alive.</summary>
         public SpaceShip ForcedTarget { get; set; }
@@ -362,18 +369,25 @@ namespace SpaceAI2
             if (engagement == Engagement.Flee || engagement == Engagement.Passive) return null;
             if (IsAlive(ForcedTarget) && ship.IsEnemy(ForcedTarget)) return ForcedTarget;
             Formation formation = Formation;
-            if (formation != null && formation.Order == SquadOrder.Attack && IsAlive(formation.OrderTarget))
+            if (formation != null && formation.Order == SquadOrder.Regroup) return null;
+            if (formation != null && formation.Order == SquadOrder.Attack && IsAlive(formation.OrderTarget) &&
+                ship.IsEnemy(formation.OrderTarget))
                 return formation.OrderTarget;
 
             if (!SpaceAIWorld.TryGet(out SpaceAIWorld world)) return null;
             Vector3 position = ship.Snapshot.Position;
             SpaceShip held = Target;
+            SpaceShip partner = formation != null ? formation.PairLeader(Slot) : null;
             // A committed pilot can validate one contact instead of scoring the whole sensor volume.
             if (IsAlive(held) && Time.time - targetSince < targetCommitTime &&
                 context.TimeSinceFiringChance < context.Profile.Patience &&
                 (held.Snapshot.Position - position).sqrMagnitude <= sensorRange * sensorRange &&
-                ship.IsEnemy(held) && (formation == null || formation.MayEngage(held)) && MayFight(held, VictimOf(held)))
-                return held;
+                ship.IsEnemy(held))
+            {
+                SpaceShip victim = VictimOf(held);
+                if ((formation == null || formation.MayEngage(held, ship, partner, victim)) && MayFight(held, victim))
+                    return held;
+            }
 
             Vector3 forward = ship.Snapshot.Forward;
             world.Registry.Query(position, sensorRange, scratch);
@@ -388,8 +402,8 @@ namespace SpaceAI2
             foreach (SpaceShip enemy in scratch)
             {
                 if (!ship.IsEnemy(enemy) || !enemy.isActiveAndEnabled) continue;
-                if (formation != null && !formation.MayEngage(enemy)) continue;
                 SpaceShip victim = VictimOf(enemy);
+                if (formation != null && !formation.MayEngage(enemy, ship, partner, victim)) continue;
                 if (!MayFight(enemy, victim)) continue;
                 ref readonly ShipSnapshot state = ref enemy.Snapshot;
                 Vector3 offset = state.Position - position;
@@ -415,7 +429,9 @@ namespace SpaceAI2
                 }
                 else
                 {
-                    bool cover = NeedsCover(enemy, victim, weaponRange);
+                    bool protectingPartner = partner != null && victim == partner;
+                    bool cover = protectingPartner || NeedsCover(enemy, victim, weaponRange);
+                    if (protectingPartner) score += teamwork;
                     bool finish = damage >= 0.65f && enemyHealth.Shield <= 0f && distance <= weaponRange;
                     if (cover) score += 0.35f + 0.55f * teamwork;
                     score -= PursuitPenalty(allies, teamwork, cover || finish || hitMe, hitMe);

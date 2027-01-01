@@ -162,6 +162,23 @@ namespace SpaceAI2
             Order = ShipOrder.Escort;
         }
 
+        internal void TakeOverNavigation(CombatBrain former)
+        {
+            switch (former.Order)
+            {
+                case ShipOrder.FollowRoute: FollowRoute(former.route, former.waypoint); break;
+                case ShipOrder.MoveTo:
+                    if (former.followsTransform) MoveTo(former.moveTarget);
+                    else MoveTo(former.movePoint);
+                    break;
+                case ShipOrder.Escort: Escort(former.escort); break;
+                default:
+                    PatrolArea = former.PatrolArea;
+                    Patrol(former.PatrolCenter);
+                    break;
+            }
+        }
+
         private void InitOrders()
         {
             escortSide = UnityEngine.Random.value < 0.5f ? -1f : 1f;
@@ -256,8 +273,11 @@ namespace SpaceAI2
             return enemy == lastAttacker && Time.time - lastDamageTime < AttackerMemory;
         }
 
-        private static SpaceShip VictimOf(SpaceShip enemy) =>
+        internal static SpaceShip VictimOf(SpaceShip enemy) =>
             brainOf.TryGetValue(enemy, out CombatBrain enemyBrain) ? enemyBrain.Target : null;
+
+        internal static bool BelongsTo(SpaceShip member, Formation group) =>
+            brainOf.TryGetValue(member, out CombatBrain brain) && brain.Formation == group;
 
         private void DrawOrderGizmos()
         {

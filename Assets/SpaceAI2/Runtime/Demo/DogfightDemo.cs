@@ -18,6 +18,26 @@ namespace SpaceAI2.Demo
         [SerializeField] private SpaceShip[] capitalShips = new SpaceShip[0];
         [SerializeField, Min(0f)] private float respawnDelay = 4f;
         [SerializeField, Min(0f)] private float spawnSpread = 150f;
+        [Tooltip("Optional flights in the spectator scene. G cycles free combat, pairs and regroup.")]
+        [SerializeField] private Formation[] flights = System.Array.Empty<Formation>();
+        private int flightMode;
+
+        public IReadOnlyList<Formation> Flights => flights;
+
+        public void CycleFlights()
+        {
+            if (flights.Length == 0) return;
+            flightMode = (flightMode + 1) % 3;
+            foreach (Formation flight in flights)
+            {
+                if (flight == null) continue;
+                flight.enabled = flightMode != 0;
+                if (flightMode == 1) flight.SplitPairs();
+                else if (flightMode == 2) flight.Regroup();
+                else flight.Return();
+            }
+            readout = null;
+        }
 
         private readonly int[] kills = new int[2];
         private int view;
@@ -165,6 +185,7 @@ namespace SpaceAI2.Demo
             elapsed += Time.deltaTime;
             if (player == null)
             {
+                if (FlightInput.GetKeyDown(KeyCode.G)) CycleFlights();
                 if (FlightInput.GetKeyDown(KeyCode.F)) TogglePilot();
                 if (manualPilot == null && FlightInput.GetKeyDown(KeyCode.Tab))
                 {
@@ -302,6 +323,8 @@ namespace SpaceAI2.Demo
             text.Append("Scores:");
             foreach (CombatBehavior behavior in viewed.Behaviors) text.Append($" {behavior.Name} {behavior.LastScore:0.00} ·");
             text.Append("\nTab next · Shift+Tab other team · C cockpit · F take/release controls · R reset stats");
+            if (flights.Length != 0)
+                text.Append(flightMode == 1 ? " · G pairs → regroup" : flightMode == 2 ? " · G regroup → free" : " · G free → pairs");
             return text.ToString();
         }
     }

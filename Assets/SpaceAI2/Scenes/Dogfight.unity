@@ -41242,6 +41242,11 @@ MonoBehaviour:
   capitalShips: []
   respawnDelay: 4
   spawnSpread: 150
+  flights:
+  - {fileID: 1760283783}
+  - {fileID: 947449327}
+  - {fileID: 1874072731}
+  - {fileID: 2108695280}
 --- !u!4 &1110837740
 Transform:
   m_ObjectHideFlags: 0
@@ -83272,6 +83277,270 @@ MeshCollider:
   m_Convex: 1
   m_CookingOptions: 30
   m_Mesh: {fileID: 4300000, guid: 9e6622def439b20418185f0c933dd79d, type: 2}
+--- !u!114 &799281267 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 4636067940092616876, guid: e21e70ab578501d47a46d22629a37351, type: 3}
+  m_PrefabInstance: {fileID: 799281262}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 799281264}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ae944107a4d19ab4aa27d19d531a13b3, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+--- !u!1 &947449326
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 947449328}
+  - component: {fileID: 947449327}
+  m_Layer: 0
+  m_Name: Blue Ace 2 Flight
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &947449327
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 947449326}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3312e98cb553df74ca4d7a24b0d1968c, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  profile: {fileID: 11400000, guid: c9763c1c3a759664d914db0f128425eb, type: 2}
+  leader: {fileID: 1732404619}
+  wingmen:
+  - {fileID: 2044259805}
+  - {fileID: 1153130680}
+  - {fileID: 557447834}
+  - {fileID: 49078645}
+  - {fileID: 1240994934}
+  coverRadius: 1200
+  pairRadius: 300
+  automaticColumn: 1
+  clearDelay: 4
+--- !u!4 &947449328
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 947449326}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1569652906 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 4636067940092616876, guid: e21e70ab578501d47a46d22629a37351, type: 3}
+  m_PrefabInstance: {fileID: 1569652901}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1569652903}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ae944107a4d19ab4aa27d19d531a13b3, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+--- !u!114 &1732404619 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 5618202607077423159, guid: 76268af31b18282409760c6a33918ca4, type: 3}
+  m_PrefabInstance: {fileID: 1732404614}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1732404616}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ae944107a4d19ab4aa27d19d531a13b3, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+--- !u!1 &1760283782
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1760283784}
+  - component: {fileID: 1760283783}
+  m_Layer: 0
+  m_Name: Blue Ace 1 Flight
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1760283783
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1760283782}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3312e98cb553df74ca4d7a24b0d1968c, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  profile: {fileID: 11400000, guid: c9763c1c3a759664d914db0f128425eb, type: 2}
+  leader: {fileID: 2019761944}
+  wingmen:
+  - {fileID: 155296527}
+  - {fileID: 678105175}
+  - {fileID: 667108261}
+  coverRadius: 1200
+  pairRadius: 300
+  automaticColumn: 1
+  clearDelay: 4
+--- !u!4 &1760283784
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1760283782}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1874072730
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1874072732}
+  - component: {fileID: 1874072731}
+  m_Layer: 0
+  m_Name: Red Ace 1 Flight
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1874072731
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1874072730}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3312e98cb553df74ca4d7a24b0d1968c, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  profile: {fileID: 11400000, guid: c9763c1c3a759664d914db0f128425eb, type: 2}
+  leader: {fileID: 799281267}
+  wingmen:
+  - {fileID: 1887922958}
+  - {fileID: 1115590017}
+  - {fileID: 2116114237}
+  coverRadius: 1200
+  pairRadius: 300
+  automaticColumn: 1
+  clearDelay: 4
+--- !u!4 &1874072732
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1874072730}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2019761944 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 5618202607077423159, guid: 76268af31b18282409760c6a33918ca4, type: 3}
+  m_PrefabInstance: {fileID: 2019761939}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2019761941}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ae944107a4d19ab4aa27d19d531a13b3, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+--- !u!1 &2108695279
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2108695281}
+  - component: {fileID: 2108695280}
+  m_Layer: 0
+  m_Name: Red Ace 2 Flight
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &2108695280
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2108695279}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3312e98cb553df74ca4d7a24b0d1968c, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  profile: {fileID: 11400000, guid: c9763c1c3a759664d914db0f128425eb, type: 2}
+  leader: {fileID: 1569652906}
+  wingmen:
+  - {fileID: 1176765384}
+  - {fileID: 851972651}
+  - {fileID: 1008869616}
+  - {fileID: 1286097301}
+  - {fileID: 1012420443}
+  coverRadius: 1200
+  pairRadius: 300
+  automaticColumn: 1
+  clearDelay: 4
+--- !u!4 &2108695281
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2108695279}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -83287,3 +83556,7 @@ SceneRoots:
   - {fileID: 908868224}
   - {fileID: 1189841912}
   - {fileID: 1110837740}
+  - {fileID: 1760283784}
+  - {fileID: 947449328}
+  - {fileID: 1874072732}
+  - {fileID: 2108695281}

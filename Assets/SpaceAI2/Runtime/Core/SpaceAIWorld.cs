@@ -19,8 +19,10 @@ namespace SpaceAI2
         private static readonly Unity.Profiling.ProfilerMarker RegistryMarker = new Unity.Profiling.ProfilerMarker("SpaceAI.Registry");
         private static readonly Unity.Profiling.ProfilerMarker SensingMarker = new Unity.Profiling.ProfilerMarker("SpaceAI.Sensing");
         private static readonly Unity.Profiling.ProfilerMarker PilotsMarker = new Unity.Profiling.ProfilerMarker("SpaceAI.Pilots");
+        private static readonly Unity.Profiling.ProfilerMarker FormationsMarker = new Unity.Profiling.ProfilerMarker("SpaceAI.Formations");
 
         private readonly List<AIPilot> pilots = new List<AIPilot>();
+        private readonly List<Formation> formations = new List<Formation>();
         private readonly ObstacleSensing sensing = new ObstacleSensing();
         private readonly Stopwatch stopwatch = new Stopwatch();
         private ShipRegistry registry;
@@ -53,6 +55,13 @@ namespace SpaceAI2
 
         internal void Remove(AIPilot pilot) => pilots.Remove(pilot);
 
+        internal void Add(Formation formation)
+        {
+            if (!formations.Contains(formation)) formations.Add(formation);
+        }
+
+        internal void Remove(Formation formation) => formations.Remove(formation);
+
         private void Awake()
         {
             if (instance != null && instance != this)
@@ -82,6 +91,12 @@ namespace SpaceAI2
             }
 
             float dt = Time.deltaTime;
+            // All pilots see one set of stations computed from the same physics snapshot.
+            if (formations.Count != 0)
+                using (FormationsMarker.Auto())
+                    for (int i = formations.Count - 1; i >= 0; i--)
+                        if (i < formations.Count) formations[i].Tick(dt);
+
             using (PilotsMarker.Auto())
                 for (int i = pilots.Count - 1; i >= 0; i--)
                     pilots[i].Tick(dt);
