@@ -64,10 +64,15 @@ namespace SpaceAI2
                 {
                     // Only blocked paths need a choice of exit. Resolve them immediately
                     // without a second job fence or a frame of latency.
-                    reading.FreeUp = FreeDistance(s, s.Up, registry);
-                    reading.FreeDown = FreeDistance(s, -s.Up, registry);
-                    reading.FreeLeft = FreeDistance(s, -s.Right, registry);
-                    reading.FreeRight = FreeDistance(s, s.Right, registry);
+                    reading.FreeUp = SideDistance(s, s.Up, registry);
+                    reading.FreeDown = SideDistance(s, -s.Up, registry);
+                    reading.FreeLeft = SideDistance(s, -s.Right, registry);
+                    reading.FreeRight = SideDistance(s, s.Right, registry);
+                }
+                else if (batch[i].TryReturnCourse(out Vector3 course, out float range))
+                {
+                    // Clearing the tangent does not mean the path back to the target is open.
+                    reading.ReturnBlocked = FreeDistance(s, course, range, registry) < range;
                 }
                 batch[i].ReceiveReading(reading);
             }
@@ -79,13 +84,18 @@ namespace SpaceAI2
             if (results.IsCreated) results.Dispose();
         }
 
-        private float FreeDistance(in ProbeSetup probe, Vector3 side, ShipRegistry registry)
+        private float SideDistance(in ProbeSetup probe, Vector3 side, ShipRegistry registry)
         {
             const float angle = SideProbeAngle * Mathf.Deg2Rad;
             Vector3 direction = probe.Forward * Mathf.Cos(angle) + side * Mathf.Sin(angle);
+            return FreeDistance(probe, direction, probe.Range, registry);
+        }
+
+        private float FreeDistance(in ProbeSetup probe, Vector3 direction, float range, ShipRegistry registry)
+        {
             int count = Physics.SphereCastNonAlloc(probe.Origin, probe.Radius, direction, sideHits,
-                probe.Range, Mask, QueryTriggerInteraction.Ignore);
-            float free = probe.Range;
+                range, Mask, QueryTriggerInteraction.Ignore);
+            float free = range;
             for (int i = 0; i < count; i++)
             {
                 RaycastHit hit = sideHits[i];

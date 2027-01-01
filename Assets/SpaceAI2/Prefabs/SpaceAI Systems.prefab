@@ -182,6 +182,10 @@ MonoBehaviour:
   obstacleMask:
     serializedVersion: 2
     m_Bits: 4294967291
+  automaticFormations: 1
+  flightProfile: {fileID: 11400000, guid: c9763c1c3a759664d914db0f128425eb, type: 2}
+  flightSize: 5
+  joinRadius: 1100
 --- !u!1 &5913540876429643284
 GameObject:
   m_ObjectHideFlags: 0

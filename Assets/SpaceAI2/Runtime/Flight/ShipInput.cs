@@ -4,6 +4,8 @@ namespace SpaceAI2
 {
     public struct ShipInput
     {
+        public static ShipInput Idle => new ShipInput { Throttle = -1f };
+
         public float Pitch;
         public float Yaw;
         public float Roll;

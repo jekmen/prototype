@@ -78,8 +78,6 @@ namespace SpaceAI2
         [SerializeField, Range(0.1f, 1f)] private float fireRange = 0.9f;
         [SerializeField] private bool checkFriendlyFire = true;
 
-        private const float EscapeAlignedAngle = 15f;
-
         private readonly AvoidanceManeuver avoidance = new AvoidanceManeuver();
         private readonly List<SpaceShip> scratch = new List<SpaceShip>();
         private const int TrafficInterval = 3;
@@ -87,6 +85,7 @@ namespace SpaceAI2
         private int trafficFrame = -100;
         private int trafficPhase;
         private ObstacleReading lastReading;
+        private Vector3 requestedCourse;
 
         private SpaceShip ship;
         private ShipMotor motor;
@@ -112,6 +111,7 @@ namespace SpaceAI2
         public event Action<AIPilot, ManeuverKind, ProbeSide> ManeuverStarted;
 
         public ManeuverKind Maneuver => avoidance.Kind;
+        internal float TrafficClearance => trafficTime > 0f ? trafficClearance : 1f;
         public ProbeSide ManeuverSide => avoidance.Side;
         public SpaceShip Ship => ship;
         public ShipGun Gun => gun;
@@ -216,21 +216,27 @@ namespace SpaceAI2
             ship = GetComponent<SpaceShip>();
             motor = GetComponent<ShipMotor>();
             gun = GetComponent<ShipGun>();
-            brain = GetComponent<IPilotBrain>();
             noiseSeed = UnityEngine.Random.value * 100f;
         }
 
-        private void OnEnable() => SpaceAIWorld.Instance.Add(this);
+        internal void RefreshBrain() => brain = GetComponent<IPilotBrain>();
+
+        private void OnEnable()
+        {
+            RefreshBrain();
+            SpaceAIWorld.Instance.Add(this);
+        }
 
         private void OnDisable()
         {
             if (SpaceAIWorld.TryGet(out SpaceAIWorld world)) world.Remove(this);
             avoidance.End();
             lastReading = default;
+            requestedCourse = Vector3.zero;
             trafficFrame = -100;
             traffic = default;
             steering = default;
-            motor.Input = default;
+            motor.Input = ShipInput.Idle;
             if (gun != null) gun.Trigger = false;
         }
 
@@ -257,28 +263,22 @@ namespace SpaceAI2
                     break;
                 default:
                     order = Order.None;
-                    intent = new Intent { Direction = transform.forward };
+                    intent = new Intent { Direction = transform.forward, Throttle = -1f };
                     AimPoint = transform.position + transform.forward * 100f;
                     break;
             }
 
-            if (avoidance.Active)
-            {
-                avoidance.Elapsed += dt;
-                bool clear = avoidance.Elapsed >= minManeuverTime && avoidance.ClearReadings >= 2;
-                if (clear || !avoidObstacles || (avoidance.Elapsed >= maxManeuverTime && !lastReading.Blocked))
-                    avoidance.End();
-            }
-
-            Vector3 desired = avoidance.Active ? avoidance.Escape : intent.Direction;
+            requestedCourse = intent.Direction;
+            if (!avoidObstacles) avoidance.End();
+            Vector3 desired = avoidance.Course(requestedCourse, dt, minManeuverTime, maxManeuverTime);
             Vector3 course = AvoidTraffic(desired);
             float? rollError = CanManeuver ? intent.RollError : null;
             float limit = avoidance.Active || profile == null ? 1f : profile.TurnSkill;
 
             // Anticipate both the pilot's stick and the motor response. Braking
             // and lateral thrust in an emergency must take effect on this tick.
-            float response = avoidance.Braking ? 0f :
-                avoidance.Active || traffic.Separating ? stickResponse * 0.4f : stickResponse;
+            float response = avoidance.Braking ? stickResponse * 0.4f :
+                traffic.Separating && !avoidance.Active ? stickResponse * 0.8f : stickResponse;
             float lead = motor.Profile.TurnResponse * anticipation + response * 0.5f;
             ShipInput input = steering.Aim(motor, course, rollError, steerGain, lead, bankTurnStart, bankTurnFull, levelGain, limit);
             if (avoidance.Active) input = avoidance.Shape(input, CombatThrottle);
@@ -286,15 +286,13 @@ namespace SpaceAI2
             {
                 input.Throttle = intent.Throttle;
                 float limitThrottle = FormationThrottle;
-                if (limitThrottle < 1f && brain is CombatBrain combat &&
-                    (combat.Formation != null || combat.Current is not (PatrolBehavior or OrderBehavior)))
-                    limitThrottle = 1f;
+                if (limitThrottle < 1f && brain is CombatBrain combat && !combat.PaceFlight) limitThrottle = 1f;
                 input.Boost = intent.Boost && MaxThrottle >= 1f && limitThrottle >= 1f;
                 input.Throttle = Mathf.Min(input.Throttle, limitThrottle);
             }
 
             traffic.Apply(ref input, transform.right, avoidance.Active);
-            input = PilotSteering.Blend(motor.Input, input, response, dt);
+            input = PilotSteering.Blend(motor.Input, input, response, dt, avoidance.Braking);
             input.Throttle = Mathf.Min(input.Throttle, MaxThrottle);
             UpdateTrigger();
             motor.Input = input;
@@ -305,7 +303,8 @@ namespace SpaceAI2
             setup = default;
             if (!avoidObstacles || motor.Profile == null) return false;
 
-            float speed = motor.Speed;
+            // A ship at rest still needs a non-zero probe before it begins accelerating.
+            float speed = Mathf.Max(motor.Speed, 1f);
             Vector3 forward = speed > 1f ? motor.Velocity / speed : transform.forward;
             Vector3 up = Vector3.ProjectOnPlane(transform.up, forward);
             if (up.sqrMagnitude < 0.0001f) up = Vector3.ProjectOnPlane(-transform.forward, forward);
@@ -336,34 +335,21 @@ namespace SpaceAI2
             return true;
         }
 
+        internal bool TryReturnCourse(out Vector3 course, out float range)
+        {
+            course = default;
+            range = avoidance.ReturnRange;
+            if (!avoidance.Active || requestedCourse.sqrMagnitude < 0.0001f) return false;
+            course = requestedCourse.normalized;
+            return true;
+        }
+
         internal void ReceiveReading(in ObstacleReading reading)
         {
             lastReading = reading;
-            float speed = motor.Speed;
-
-            if (!avoidance.Active)
-            {
-                if (reading.Blocked) StartManeuver(reading, speed);
-                return;
-            }
-
-            if (!reading.Blocked)
-            {
-                avoidance.ClearReadings++;
-                return;
-            }
-
-            avoidance.ClearReadings = 0;
-            bool urgent = reading.Distance / Mathf.Max(speed, 1f) < emergencyTime;
-            bool escalate = urgent && avoidance.Kind != ManeuverKind.EmergencyBrake && avoidance.Kind != ManeuverKind.Reverse;
-            bool exhausted = Vector3.Angle(reading.Probe.Forward, avoidance.Escape) < EscapeAlignedAngle;
-            if (escalate || exhausted || avoidance.Elapsed >= maxManeuverTime) StartManeuver(reading, speed);
-        }
-
-        private void StartManeuver(in ObstacleReading reading, float speed)
-        {
-            avoidance.Choose(reading, speed, emergencyTime, maneuverRandomness);
-            ManeuverStarted?.Invoke(this, avoidance.Kind, avoidance.Side);
+            if (avoidance.UpdateReading(reading, requestedCourse, motor.Speed, emergencyTime,
+                    maxManeuverTime, maneuverRandomness))
+                ManeuverStarted?.Invoke(this, avoidance.Kind, avoidance.Side);
         }
 
         private static bool IsValid(SpaceShip other) => other != null && other.isActiveAndEnabled;

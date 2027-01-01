@@ -329,6 +329,7 @@ namespace SpaceAI2
 
         private void OnDisable()
         {
+            snapshot.Active = false;
             if (SpaceAIWorld.TryGet(out SpaceAIWorld world)) world.Registry.Remove(this);
             Factions.Forgive(this);
             if (Health != null)

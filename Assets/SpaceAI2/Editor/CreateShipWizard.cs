@@ -249,7 +249,11 @@ namespace SpaceAI2.Editor
                 return;
             }
             if (FindFirstObjectByType<SpaceAIWorld>() == null)
-                Undo.RegisterCreatedObjectUndo(new GameObject(nameof(SpaceAIWorld), typeof(SpaceAIWorld)), "Create ship");
+            {
+                var world = new GameObject(nameof(SpaceAIWorld)).AddComponent<SpaceAIWorld>();
+                world.FlightProfile = AssetDatabase.LoadAssetAtPath<FormationProfile>(EditorAssets.Profiles + "FormationFlight.asset");
+                Undo.RegisterCreatedObjectUndo(world.gameObject, "Create ship");
+            }
             if (FindFirstObjectByType<ProjectileSystem>() == null)
             {
                 var projectiles = new GameObject(nameof(ProjectileSystem)).AddComponent<ProjectileSystem>();

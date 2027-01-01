@@ -50,7 +50,8 @@ namespace SpaceAI2
             ShipProfile ship = c.Ship.Motor.Profile;
             Vector3 desired = charge.Velocity + Vector3.ClampMagnitude(error * EscortGain, ship.BoostSpeed);
             float along = Vector3.Dot(desired, charge.Forward);
-            if (along < ship.MinSpeed) desired += charge.Forward * (ship.MinSpeed - along);
+            if (along < ship.MinSpeed && charge.Velocity.sqrMagnitude > 1f)
+                desired += charge.Forward * (ship.MinSpeed - along);
             float speed = desired.magnitude;
             c.Pilot.Direct(desired, ship.ThrottleFor(speed), speed > ship.MaxSpeed && error.magnitude > 600f);
         }

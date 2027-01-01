@@ -10,7 +10,7 @@ namespace SpaceAI2
         private const float AccelerationSmoothing = 0.15f;
 
         private Rigidbody body;
-        private ShipInput input;
+        private ShipInput input = ShipInput.Idle;
         private Vector3 localRates;
         private float power = 1f;
         private Vector3 acceleration;
@@ -82,8 +82,14 @@ namespace SpaceAI2
         {
             acceleration = Vector3.zero;
             strafe = 0f;
-            if (profile != null) Velocity = transform.forward * profile.CruiseSpeed;
+            if (!body.isKinematic)
+            {
+                Velocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+            }
         }
+
+        private void OnDisable() => input = ShipInput.Idle;
 
         private void FixedUpdate()
         {

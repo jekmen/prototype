@@ -64,15 +64,18 @@ All tuning lives in ScriptableObjects (**Create > SpaceAI2 > …**). Examples ar
 
 ## How the AI works
 
-- `AIPilot` flies: it steers toward an aim point with lead and lag pursuit, keeps a firing solution, avoids
-  obstacles with a forward probe and evasive maneuvers, and keeps clear of friendly traffic.
+- `AIPilot` steers with lead and lag pursuit, keeps a firing solution and avoids obstacles and other ships.
+  It checks the current velocity and the projected turn. When both paths clear, it checks the route back
+  to the requested course before easing out of the turn. Emergency braking and lateral thrust take effect
+  immediately. **Stick Response** controls how quickly the pilot changes steering inputs.
 - `CombatBrain` decides: every tick it scores behaviors — patrol, intercept, pursuit, yo-yo, defend, extend, head-on,
   merge, formation, missile evasion, attack runs on large ships, orders, flee — and switches with hysteresis. Target selection
   weighs distance, angle, threat, damage and how many allies already engage that target. Each pilot's choice
   is visible to the next pilot in the same frame. Changing targets resets the pilot's patience.
   A recent hit on a damaged hull makes a short breakaway more likely. The pilot extends
   for up to five seconds, stops once clear of gun range and waits at least ten seconds between starts.
-  A patrol that loses contact far from its area boosts back once aligned.
+  A patrol that loses contact far from its area boosts back once aligned. During a head-on pass,
+  the pilot commits to one side until the ships separate.
 - `Formation` assigns stations relative to a leader. Wingmen fly to their stations using their own motors.
   Their pilots still handle missile threats, traffic and obstacles.
 - Large ships carry `ShipTurret`s (guns, flak, point defense against missiles) and `Subsystem`s (engines, weapons,
@@ -83,6 +86,25 @@ All tuning lives in ScriptableObjects (**Create > SpaceAI2 > …**). Examples ar
   their wing guns converge at the target's range.
 
 ### Flights and formations
+
+#### Automatic flights
+
+The **SpaceAI Systems** prefab groups nearby allied AI ships automatically. For a custom `SpaceAIWorld`,
+enable **Automatic Formations** and assign **Flight Profile**. The default **Join Radius** is 1,100 m.
+**Flight Size** counts the leader and defaults to five ships. Choose a limit from 2 to 12.
+Clear **Allow Auto Formation** on an individual `CombatBrain` to keep that ship independent.
+
+Ships on a route or moving to a destination can lead a flight and keep their orders. Assigned escorts
+get priority over volunteers. Among patrolling ships, slower and larger hulls tend to lead. A convoy
+uses the escort shape. One wingman stays close to the leader while the others can intercept nearby threats.
+When the leader drops out, an eligible wingman can take over. A ship that stays outside the wider
+separation range for six seconds leaves the flight and can join another one.
+
+Player ships and manually assigned crews stay out of automatic flights. `CombatBrain.AutomaticFlight`
+returns the flight for both leader and wingmen. `CombatBrain.Formation` identifies a wingman's assignment.
+`SpaceAIWorld.AutomaticFlightCount` reports the number of active automatic flights.
+
+#### Manual flights
 
 Put **Formation** on a separate GameObject that survives the loss of the leader. Assign a **Leader**
 (`SpaceShip`, AI or player), the allied **Wingmen** (`CombatBrain`, one entry per pilot) and a profile.
@@ -106,7 +128,10 @@ Slot 0 covers the flight leader. Slots 2, 4 and so on cover the preceding statio
 for the occupant and `PairLeader(slot)` for the ship a pilot is covering. If the leader goes down, a
 surviving pilot takes over its navigation order. A respawned AI leader returns as a wingman.
 
-**Spacing** and **Vertical Step** are in metres. Leave enough clearance for the largest hull and its turn.
+**Spacing** and **Vertical Step** are in metres. Both automatic and manual flights expand the layout
+to fit the ships' radii and traffic clearance. Set **Radius** on each `ShipProfile` to enclose the hull.
+Check `flight.EffectiveSpacing` for the resulting spacing. The shared preset stays unchanged.
+After changing hull radii in code, call `flight.RefreshLayout()`.
 **Transition Time** is a minimum. Long moves take more time according to **Transition Speed**.
 **Frame Turn Rate** limits how quickly the whole formation follows a bank or turn. **Automatic Column**
 narrows a holding or regrouping flight during obstacle avoidance, then restores its shape after **Clear Delay**.
@@ -230,6 +255,9 @@ can also be called directly, e.g. by a networking layer.
 
 `SpaceAIWorld` updates all pilots from one `Update`, ships are read through per-frame snapshots, target scoring and
 traffic checks are cached and staggered, and projectiles and missiles are plain arrays stepped by one system each.
+The `SpaceAI.Recruitment` marker covers automatic flight membership. The coordinator scans up to four pilots
+per frame using the existing spatial registry. It preallocates flights for the initial population and reuses
+them as crews change. Spawning more ships than the initial capacity can grow the pool.
 The `SpaceAI.Formations` marker covers station updates between sensing and steering. Each flight reuses
 its buffers. Slot assignment and path separation run when the layout or roster changes. Automatic Column
 reads the existing obstacle maneuvers and adds no physics probes.
@@ -365,10 +393,15 @@ The effect builder preserves the authored corvette muzzle flashes and explosion 
 | Corvette Duel | Bastion and Reaver follow opposing patrol routes. Tab changes ships and F3 toggles the AI overlay. Both ships respawn after destruction. | Tab, F3 |
 | Fighter Showcase | Inspect Vigil and Umbra side by side or select one fighter to view its cockpit and fire its guns. | 1–3, C, F, Space, H |
 | Flight School | Two flights of six fighters fly the same course. Watch both from above or ride along with any pilot. | 1–8, Space, P, R, B, V, Tab, C, H, F3 |
-| Dogfight | 10 vs. 10 in two fields of 300 asteroids each. G cycles free combat, split pairs and regroup for four flights. Four aces carry radar missiles and six veterans carry heat seekers. | Tab, Shift+Tab, F, C, G, R |
+| Dogfight | 10 vs. 10 in two fields of 300 asteroids each. G cycles automatic flights, split pairs, regroup and free combat. Four aces carry radar missiles and six veterans carry heat seekers. | Tab, Shift+Tab, F, C, G, R |
 | Dogfight Player | Start in a Vigil cockpit. Reaver fights for the pirates. Point the nose at one of its HUD-marked subsystems to lock missiles on it. | C, R |
 
-`PlayerPilot` flies with a mouse stick (W/S throttle, Shift boost, A/D strafe, Q/E roll, Space recenters, Esc frees
+Ships start at rest. Hold W to accelerate or S to brake to a complete stop. Release both keys to keep
+the selected speed. Shift temporarily boosts the ship. Taking over a moving AI ship starts from its current speed.
+The supplied ship profiles have **Min Speed** set to zero. Set a positive minimum for a ship that must keep moving.
+For a custom controller, `ShipInput.Idle` requests minimum speed. A throttle value of zero requests cruise speed.
+
+`PlayerPilot` flies with a mouse stick (A/D strafe, Q/E roll, Space recenters, Esc frees
 the cursor), fires the guns on the left button and launches a missile on the right. The seeker picks the enemy
 closest to the nose within twice the missile's lock angle and locks once it is inside the lock cone for the lock
 time. `FlightHud` frames the target in yellow while locking and red when locked. Lead rings appear within

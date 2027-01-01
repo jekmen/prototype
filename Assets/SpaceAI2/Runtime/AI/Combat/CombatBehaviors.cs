@@ -242,6 +242,8 @@ namespace SpaceAI2
     public class MergeBehavior : CombatBehavior
     {
         private Vector3 side;
+        private Vector3 approach;
+        private float passOffset;
 
         public override string Name => "Merge";
         public override bool Urgent => true;
@@ -258,25 +260,37 @@ namespace SpaceAI2
         {
             c.LastMerge = Time.time;
             c.MergeTarget = c.Target;
-            Vector3 line = c.ToTarget.normalized;
+            Finished = false;
+            passOffset = 0f;
+            approach = c.ToTarget.normalized;
             Vector3 relative = c.Ship.Velocity - c.Target.Velocity;
-            side = Vector3.ProjectOnPlane(relative, line);
-            if (side.sqrMagnitude < 25f) side = TrafficAvoidance.PassingSide(-line);
+            side = Vector3.ProjectOnPlane(relative, approach);
+            if (side.sqrMagnitude < 25f) side = TrafficAvoidance.PassingSide(-approach);
             side.Normalize();
         }
 
         public override void Execute(CombatContext c, float dt)
         {
+            if (!c.HasTarget || c.Target != c.MergeTarget || c.Closure <= 0f)
+            {
+                Finished = true;
+                c.Pilot.Direct(c.Ship.Forward, c.Profile.CombatThrottle);
+                c.Pilot.FireTarget = c.Target;
+                return;
+            }
             // The ace holds the sight picture longer, then banks hard across the merge.
             float seconds = c.Distance / Mathf.Max(c.Closure, 1f);
             float breakAt = 0.65f + c.Profile.ReactionTime;
-            if (c.Closure > 0f && seconds > breakAt + 0.35f)
+            if (passOffset == 0f && seconds > breakAt + 0.35f)
             {
                 c.Pilot.Pursue(c.Target);
                 return;
             }
+            // Once committed, fly past the contact. Its bearing can swing behind the
+            // nose in a few frames as closure falls, reversing a line-of-sight command.
             float offset = Mathf.SmoothStep(0.12f, 1.35f, (breakAt + 0.35f - seconds) / 0.35f);
-            c.Pilot.Direct(c.ToTarget.normalized + side * offset, c.Profile.CombatThrottle);
+            passOffset = Mathf.Max(passOffset, offset);
+            c.Pilot.Direct(approach + side * passOffset, c.Profile.CombatThrottle);
             c.Pilot.FireTarget = c.Target;
         }
     }

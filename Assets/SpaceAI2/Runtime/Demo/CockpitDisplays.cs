@@ -367,8 +367,13 @@ namespace SpaceAI2.Demo
 
         private string Mode()
         {
-            ShipInput input = ship.Motor.Input;
-            return input.Boost ? "BOOST" : input.Throttle > .1f ? "THRUST" : input.Throttle < -.1f ? "BRAKE" : "CRUISE";
+            ShipMotor motor = ship.Motor;
+            if (motor.Input.Boost) return "BOOST";
+            if (motor.Profile == null) return "IDLE";
+            float speed = motor.Speed;
+            float target = motor.TargetSpeed;
+            if (speed < 0.5f && target < 0.5f) return "STOP";
+            return target > speed + 1f ? "THRUST" : target < speed - 1f ? "BRAKE" : "CRUISE";
         }
 
         private void DrawAuxiliary(bool locked)

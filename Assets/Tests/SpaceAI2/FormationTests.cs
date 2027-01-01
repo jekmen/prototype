@@ -51,6 +51,49 @@ namespace SpaceAI2.Tests
         }
 
         [Test]
+        public void MixedHullsLeaveRoomForBothPilotsAcrossAllShapes()
+        {
+            var large = ScriptableObject.CreateInstance<ShipProfile>();
+            var small = ScriptableObject.CreateInstance<ShipProfile>();
+            try
+            {
+                large.Radius = 65f;
+                small.Radius = 4f;
+                profile.Spacing = 20f;
+                profile.CustomSlots = new[] { Vector3.zero, Vector3.left, Vector3.left };
+                lead.Ship.Motor.Profile = large;
+                var a = Pilot("Heavy");
+                var b = Pilot("Light");
+                var c = Pilot("Light 2");
+                a.Ship.Motor.Profile = large;
+                b.Ship.Motor.Profile = c.Ship.Motor.Profile = small;
+                foreach (FormationShape shape in System.Enum.GetValues(typeof(FormationShape)))
+                {
+                    flight.Setup(profile, lead.Ship, new[] { a, b, c });
+                    flight.SetShape(shape);
+                    flight.Tick(0f);
+                    for (int i = 0; i < flight.Members.Count; i++)
+                    for (int j = -1; j < i; j++)
+                    {
+                        SpaceShip other = j < 0 ? lead.Ship : flight.ShipAt(j);
+                        Vector3 point = j < 0 ? lead.Ship.Position : flight.SlotPosition(j);
+                        float radius = flight.ShipAt(i).Radius + other.Radius;
+                        Assert.That(Vector3.Distance(point, flight.SlotPosition(i)),
+                            Is.GreaterThanOrEqualTo(radius * 1.5f), $"{shape} slots {i} and {j}");
+                    }
+                }
+                Assert.That(profile.Spacing, Is.EqualTo(20f));
+                Assert.That(profile.CustomSlots[0], Is.EqualTo(Vector3.zero));
+                Assert.That(profile.CustomSlots[2], Is.EqualTo(Vector3.left));
+            }
+            finally
+            {
+                Object.DestroyImmediate(large);
+                Object.DestroyImmediate(small);
+            }
+        }
+
+        [Test]
         public void LocalCommandsLeaveSharedCustomProfilesIntact()
         {
             profile.Shape = FormationShape.Custom;

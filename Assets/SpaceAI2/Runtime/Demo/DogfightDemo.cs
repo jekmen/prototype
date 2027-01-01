@@ -18,7 +18,7 @@ namespace SpaceAI2.Demo
         [SerializeField] private SpaceShip[] capitalShips = new SpaceShip[0];
         [SerializeField, Min(0f)] private float respawnDelay = 4f;
         [SerializeField, Min(0f)] private float spawnSpread = 150f;
-        [Tooltip("Optional flights in the spectator scene. G cycles free combat, pairs and regroup.")]
+        [Tooltip("Optional flights in the spectator scene. G cycles automatic flights, pairs, regroup and free combat.")]
         [SerializeField] private Formation[] flights = System.Array.Empty<Formation>();
         private int flightMode;
 
@@ -27,11 +27,12 @@ namespace SpaceAI2.Demo
         public void CycleFlights()
         {
             if (flights.Length == 0) return;
-            flightMode = (flightMode + 1) % 3;
+            flightMode = (flightMode + 1) % 4;
+            SpaceAIWorld.Instance.AutomaticFormations = flightMode == 0;
             foreach (Formation flight in flights)
             {
                 if (flight == null) continue;
-                flight.enabled = flightMode != 0;
+                flight.enabled = flightMode == 1 || flightMode == 2;
                 if (flightMode == 1) flight.SplitPairs();
                 else if (flightMode == 2) flight.Regroup();
                 else flight.Return();
@@ -172,8 +173,6 @@ namespace SpaceAI2.Demo
             {
                 body.position = position;
                 body.rotation = rotation;
-                ship.Motor.Velocity = capital >= 0 ? Vector3.zero : rotation * Vector3.forward * ship.Motor.Profile.CruiseSpeed;
-                body.angularVelocity = Vector3.zero;
             }
             ship.gameObject.SetActive(true);
             TrailRenderer trail = ship.GetComponentInChildren<TrailRenderer>();
@@ -319,12 +318,20 @@ namespace SpaceAI2.Demo
             string target = c.Target != null ? $"{c.Target.name} {c.Distance:0} m, off {c.AngleOff:0}°, aspect {c.Aspect:0}°" : "none";
             string threat = c.Threat != null ? $"{c.Threat.name} {c.ThreatLevel:0.00}" : "none";
             text.Append($"View {viewed.name}: {(viewed.Current != null ? viewed.Current.Name : "-")} {c.TimeInBehavior:0.0} s · " +
-                        $"hull {health.Hull:0}/{health.MaxHull:0} shield {health.Shield:0} · target {target} · threat {threat}\n");
-            text.Append("Scores:");
+                        $"hull {health.Hull:0}/{health.MaxHull:0} shield {health.Shield:0} · target {target} · threat {threat}");
+            Formation flight = viewed.AutomaticFlight;
+            if (flight != null && flight.Leader != null)
+            {
+                text.Append(" · ").Append(flight.Leader.name).Append(" flight");
+                if (flight.Leader == viewed.Ship) text.Append(" · lead");
+                else text.Append(" · wing ").Append(viewed.Slot + 1);
+            }
+            text.Append("\nScores:");
             foreach (CombatBehavior behavior in viewed.Behaviors) text.Append($" {behavior.Name} {behavior.LastScore:0.00} ·");
             text.Append("\nTab next · Shift+Tab other team · C cockpit · F take/release controls · R reset stats");
-            if (flights.Length != 0)
-                text.Append(flightMode == 1 ? " · G pairs → regroup" : flightMode == 2 ? " · G regroup → free" : " · G free → pairs");
+            if (flights.Length != 0 && world != null)
+                text.Append(flightMode == 1 ? " · G pairs → regroup" : flightMode == 2 ? " · G regroup → free" :
+                    flightMode == 3 ? " · G free → auto" : $" · G auto ({world.AutomaticFlightCount}) → pairs");
             return text.ToString();
         }
     }

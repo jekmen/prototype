@@ -29,6 +29,7 @@ namespace SpaceAI2
     {
         public ProbeSetup Probe;
         public bool Blocked;
+        internal bool ReturnBlocked;
         public float Distance;
         public Vector3 Normal;
         public float FreeUp;

@@ -9,6 +9,7 @@ namespace SpaceAI2
     public class FormationProfile : ScriptableObject
     {
         public FormationShape Shape = FormationShape.Wedge;
+        [Tooltip("Base spacing in metres. A flight expands this for large ships and traffic clearance.")]
         [Min(5f)] public float Spacing = 40f;
         [Tooltip("Vertical separation between successive ranks, in metres. Custom slots use their own height.")]
         public float VerticalStep;
@@ -44,7 +45,7 @@ namespace SpaceAI2
             if (index < 0) return Vector3.zero;
             if (shape == FormationShape.Custom && CustomSlots != null && index < CustomSlots.Length)
                 return CustomSlots[index];
-            float s = Spacing;
+            float s = Mathf.Max(5f, Spacing);
             int row = index / 2 + 1;
             Vector3 step = Vector3.up * VerticalStep;
             switch (shape)

@@ -8,8 +8,8 @@ namespace SpaceAI2.Editor
     {
         public override void OnInspectorGUI()
         {
-            DrawDefaultInspector();
             var flight = (Formation)target;
+            using (new EditorGUI.DisabledScope(flight.IsAutomatic)) DrawDefaultInspector();
             if (flight.Profile == null || flight.Leader == null) return;
             var profile = flight.Profile;
             SerializedProperty wings = serializedObject.FindProperty("wingmen");
@@ -29,6 +29,7 @@ namespace SpaceAI2.Editor
             {
                 EditorGUILayout.Space();
                 EditorGUILayout.LabelField("Flight", $"{flight.Members.Count + 1} ships   /   {flight.BrokenCount} away");
+                EditorGUILayout.LabelField("Effective spacing", $"{flight.EffectiveSpacing:0.#} m");
                 using (new EditorGUI.DisabledScope(flight.Narrowing || flight.Order == SquadOrder.SplitPairs))
                 {
                     var next = (FormationShape)EditorGUILayout.EnumPopup("Live shape", flight.Shape);

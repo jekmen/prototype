@@ -48,20 +48,23 @@ namespace SpaceAI2
             // from a fight must be able to reverse course even if the leader is flying away from the slot.
             float along = Vector3.Dot(desired, leaderForward);
             float range = Mathf.Max(1f, formation.Profile.BreakDistance);
-            if (along < ship.MinSpeed)
+            if (along < ship.MinSpeed && course.sqrMagnitude > 1f)
             {
                 float close = 1f - Mathf.InverseLerp(range, 2f * range, error.magnitude);
                 desired += leaderForward * ((ship.MinSpeed - along) * close);
             }
 
+            if (course.sqrMagnitude < 0.0001f && error.sqrMagnitude < 1f)
+                desired = Vector3.zero;
+
             float speed = desired.magnitude;
             float boostDistance = boosting ? formation.Profile.JoinDistance * 2f : formation.Profile.BreakDistance;
             boosting = speed > ship.MaxSpeed && error.sqrMagnitude > boostDistance * boostDistance &&
                 Vector3.Dot(c.Ship.Snapshot.Forward, desired) > 0.9f * speed;
-            c.Pilot.Direct(desired, ship.ThrottleFor(speed), boosting);
+            c.Pilot.Direct(speed < 0.01f ? leaderForward : desired, ship.ThrottleFor(speed), boosting);
             // A wingman can take the same shot without starting an independent chase.
             SpaceShip fire = c.Target;
-            if (fire == null && formation.Order == SquadOrder.SplitPairs && c.Brain.Engagement == Engagement.Attack)
+            if (fire == null && c.Brain.Engagement == Engagement.Attack)
             {
                 SpaceShip partner = formation.PairLeader(c.Brain.Slot);
                 if (partner != null) fire = CombatBrain.VictimOf(partner);

@@ -56,6 +56,48 @@ namespace SpaceAI2.Tests
         }
 
         [Test]
+        public void SpeedControlsHoldTheirSettingThroughReleaseBoostAndFullStop()
+        {
+            var ship = LoadShip("Player Fighter");
+            PlayerPilot player = ship.GetComponent<PlayerPilot>();
+            ShipProfile profile = ship.Profile;
+            float Speed(float axis, float dt, bool boost = false) =>
+                profile.TargetSpeed(player.UpdateThrottle(profile, axis, dt), boost);
+            Assert.That(Speed(0, 1), Is.Zero);
+            float partial = Speed(1, 0.5f);
+            Assert.That(partial, Is.EqualTo(profile.Acceleration * 0.5f).Within(0.001f));
+            Assert.That(Speed(0, 5), Is.EqualTo(partial));
+            Assert.That(Speed(0, 1, true), Is.EqualTo(profile.BoostSpeed));
+            Assert.That(Speed(0, 1), Is.EqualTo(partial));
+            Assert.That(Speed(1, 10), Is.EqualTo(profile.MaxSpeed));
+            Assert.That(Speed(-1, 10), Is.Zero);
+            Assert.That(Speed(0, 10), Is.Zero);
+            Assert.That(Speed(1, 0.1f), Is.GreaterThan(0f));
+        }
+
+        [Test]
+        public void SmoothedBrakingSettlesAtIdleWithoutResidualThrust()
+        {
+            var input = new ShipInput { Throttle = 1f, Strafe = 1f };
+            for (int i = 0; i < 240; i++)
+                input = PilotSteering.Blend(input, ShipInput.Idle, 0.115f, 1f / 60f);
+            Assert.That(input.Throttle, Is.EqualTo(-1f));
+            Assert.That(input.Strafe, Is.Zero);
+        }
+
+        [TestCase("Fighter")]
+        [TestCase("Bastion")]
+        [TestCase("Transport")]
+        [TestCase("Reaver")]
+        public void ShipProfilesCanHoldAtZeroAndMatchSlowConvoys(string name)
+        {
+            var profile = LoadShip(name).Profile;
+            Assert.That(profile.TargetSpeed(ShipInput.Idle.Throttle, false), Is.Zero);
+            Assert.That(profile.TargetSpeed(profile.ThrottleFor(8f), false), Is.EqualTo(8f).Within(0.001f));
+            Assert.That(profile.TargetSpeed(0f, false), Is.EqualTo(profile.CruiseSpeed));
+        }
+
+        [Test]
         public void ManualShipKeepsItsOwnLoadout()
         {
             SpaceShip ship = LoadShip("Fighter");

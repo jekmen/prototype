@@ -36,6 +36,7 @@ namespace SpaceAI2
         [SerializeField, Min(1f)] private float targetCone = 2f;
 
         private ShipMotor motor;
+        private float commandedSpeed;
         private Vector2 stick;
         private SpaceShip ship;
         private ShipGun gun;
@@ -44,6 +45,8 @@ namespace SpaceAI2
         private readonly List<SpaceShip> nearby = new List<SpaceShip>();
 
         public Vector2 Stick => stick;
+        /// <summary>Speed held on release of the throttle keys, before temporary boost.</summary>
+        public float CommandedSpeed => commandedSpeed;
         public float DeadZone => deadZone;
 
         public MissileLauncher Launcher => launcher;
@@ -65,6 +68,9 @@ namespace SpaceAI2
         private void OnEnable()
         {
             stick = Vector2.zero;
+            // Taking over a moving AI ship must not reset its speed. The motor can still be
+            // waiting for Awake on a fresh spawn.
+            commandedSpeed = motor.Body != null ? motor.Speed : 0f;
             nextTargetSearch = 0f;
             LockCursor(true);
         }
@@ -72,7 +78,7 @@ namespace SpaceAI2
         private void OnDisable()
         {
             LockCursor(false);
-            motor.Input = default;
+            motor.Input = ShipInput.Idle;
             if (gun != null) gun.Trigger = false;
         }
 
@@ -95,12 +101,20 @@ namespace SpaceAI2
                 Pitch = pitch,
                 Yaw = yaw,
                 Roll = roll,
-                Throttle = Axis(throttleDown, throttleUp),
+                Throttle = UpdateThrottle(motor.Profile, Axis(throttleDown, throttleUp), Time.deltaTime),
                 Strafe = Axis(strafeLeft, strafeRight),
                 Boost = FlightInput.GetKey(boost)
             };
 
             UpdateWeapons();
+        }
+
+        internal float UpdateThrottle(ShipProfile profile, float axis, float dt)
+        {
+            if (profile == null) return -1f;
+            float rate = axis > 0f ? profile.Acceleration : profile.Deceleration;
+            commandedSpeed = Mathf.Clamp(commandedSpeed + axis * rate * dt, profile.MinSpeed, profile.MaxSpeed);
+            return profile.ThrottleFor(commandedSpeed);
         }
 
         private void UpdateWeapons()

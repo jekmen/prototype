@@ -29,6 +29,7 @@ namespace SpaceAI2
         private FormationShape previousShape;
         private float spacing, verticalStep;
         private bool dirty = true;
+        private bool rosterDirty;
         private Vector3 origin, velocity;
         private float pairWeight;
         private float clearAfter;
@@ -58,6 +59,45 @@ namespace SpaceAI2
         public FormationShape Shape => Order == SquadOrder.SplitPairs ? FormationShape.Pairs : Narrowing ? FormationShape.Column :
             shapeOverride ?? (profile != null ? profile.Shape : FormationShape.Wedge);
         public bool IsChanging => layout.Changing;
+        /// <summary>Profile spacing expanded for the assigned hulls, in metres.</summary>
+        public float EffectiveSpacing => layout.Spacing;
+        internal AIPilot LeaderPilot => leaderPilot;
+        public bool IsAutomatic { get; private set; }
+        internal List<CombatBrain> Roster => wingmen;
+        internal CombatBrain FlightLead { get; private set; }
+
+        internal void BeginFlight(FormationProfile preset, CombatBrain lead, int capacity)
+        {
+            IsAutomatic = true;
+            FlightLead = lead;
+            leader = lead.Ship;
+            Profile = preset;
+            Priority = null;
+            shapeOverride = null;
+            Reserve(capacity);
+            Cover();
+        }
+
+        internal void RosterChanged() => rosterDirty = true;
+
+        internal void ChangeLead(CombatBrain lead)
+        {
+            if (lead.Formation == this) Detach(lead);
+            FlightLead = lead;
+            leader = lead.Ship;
+            LeaderChanged?.Invoke(this, leader);
+        }
+
+        internal void EndFlight()
+        {
+            if (gameObject.activeSelf) gameObject.SetActive(false);
+            wingmen.Clear();
+            FlightLead = null;
+            leader = null;
+            MemberBroke = null;
+            MemberRejoined = null;
+            LeaderChanged = null;
+        }
 
         /// <summary>Returns the current occupant of a station, or null if unassigned.</summary>
         public SpaceShip ShipAt(int slot)
@@ -102,9 +142,10 @@ namespace SpaceAI2
         /// <summary>Pair leaders pick their own targets. Their partners guard them until recalled.</summary>
         public void SplitPairs() => SetOrder(SquadOrder.SplitPairs, null);
 
-        /// <summary>Slot zero covers the flight leader. Slots 2, 4, ... cover the preceding pilot.</summary>
+        /// <summary>Slot zero covers the leader in automatic cover or split pairs. Other pairs cover the preceding pilot.</summary>
         public SpaceShip PairLeader(int slot)
         {
+            if (IsAutomatic && Order == SquadOrder.Cover && slot == 0 && members.Count != 0) return leader;
             if (Order != SquadOrder.SplitPairs || (uint)slot >= members.Count || (slot & 1) != 0) return null;
             return slot == 0 ? leader : ShipAt(slot - 1);
         }
@@ -159,10 +200,19 @@ namespace SpaceAI2
 
         internal bool MayEngage(SpaceShip enemy, SpaceShip pilot, SpaceShip partner, SpaceShip victim)
         {
+            if (partner == null && IsAutomatic && Order == SquadOrder.Cover)
+            {
+                // Intercept contacts near the flight or defend against a close attacker.
+                // A distant lock alone should not scatter the wing before the first pass.
+                Vector3 contact = enemy.Snapshot.Position;
+                float radiusSq = coverRadius * coverRadius;
+                return (contact - leader.Snapshot.Position).sqrMagnitude <= radiusSq ||
+                    victim == pilot && (contact - pilot.Snapshot.Position).sqrMagnitude <= radiusSq;
+            }
             if (partner == null) return Allows(enemy, victim);
             // Only leave station for a direct threat to the element. Limit the pursuit to the pair.
             if (victim != pilot && victim != partner) return false;
-            float radius = Mathf.Max(pairRadius, profile.Spacing * 2f);
+            float radius = Mathf.Max(pairRadius, EffectiveSpacing * 2f);
             return (pilot.Snapshot.Position - partner.Snapshot.Position).sqrMagnitude <= radius * radius &&
                 (enemy.Snapshot.Position - partner.Snapshot.Position).sqrMagnitude <= coverRadius * coverRadius;
         }
@@ -175,7 +225,8 @@ namespace SpaceAI2
             {
                 case SquadOrder.Regroup: return false;
                 case SquadOrder.HoldFormation: return Protects(victim);
-                case SquadOrder.Cover: return Protects(victim) || leader != null && (enemy.Position - leader.Position).sqrMagnitude < coverRadius * coverRadius;
+                case SquadOrder.Cover: return (!IsAutomatic && Protects(victim)) ||
+                    leader != null && (enemy.Position - leader.Position).sqrMagnitude <= coverRadius * coverRadius;
                 default: return true;
             }
         }
@@ -191,10 +242,13 @@ namespace SpaceAI2
             SpaceAIWorld.Instance.Add(this);
         }
 
-        private void Reserve()
+        private void Reserve() => Reserve(wingmen.Count);
+
+        internal void Reserve(int capacity)
         {
-            layout.Reserve(wingmen.Count);
-            if (members.Capacity < wingmen.Count) members.Capacity = wingmen.Count;
+            layout.Reserve(capacity);
+            if (wingmen.Capacity < capacity) wingmen.Capacity = capacity;
+            if (members.Capacity < capacity) members.Capacity = capacity;
         }
 
         private void OnValidate() => dirty = true;
@@ -205,7 +259,7 @@ namespace SpaceAI2
             Release();
         }
 
-        private static void Detach(CombatBrain brain)
+        internal static void Detach(CombatBrain brain)
         {
             brain.Formation = null;
             brain.Slot = -1;
@@ -258,7 +312,9 @@ namespace SpaceAI2
             }
 
             if (Order == SquadOrder.Attack && (!IsAlive(OrderTarget) || !leader.IsEnemy(OrderTarget))) HoldFormation();
-            bool rosterChanged = RefreshMembers();
+            // The coordinator already validated automatic rosters against this frame's snapshot.
+            bool rosterChanged = (!IsAutomatic || rosterDirty) && RefreshMembers();
+            rosterDirty = false;
             bool holding = Order == SquadOrder.HoldFormation || Order == SquadOrder.Regroup;
             Narrowing = automaticColumn && holding && members.Count != 0 && NeedsColumn();
             FormationShape shape = Shape;
@@ -294,8 +350,9 @@ namespace SpaceAI2
             }
             if (leaderPilot != null)
             {
-                float limit = !holding || members.Count == 0 ? 1f :
-                    brokenCount > 0 ? profile.WaitThrottle : profile.LeaderThrottle;
+                bool pacing = holding || IsAutomatic && Order == SquadOrder.Cover;
+                float cruise = brokenCount > 0 ? profile.WaitThrottle : profile.LeaderThrottle;
+                float limit = pacing && members.Count > 0 ? Mathf.Min(cruise, layout.PaceThrottle) : 1f;
                 throttleLimit = Mathf.MoveTowards(throttleLimit, limit, dt * 1.5f);
                 leaderPilot.FormationThrottle = throttleLimit;
             }

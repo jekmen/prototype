@@ -14,15 +14,31 @@ namespace SpaceAI2
         [SerializeField, Min(1)] private int sensingInterval = 3;
         [SerializeField] private LayerMask obstacleMask = Physics.DefaultRaycastLayers;
 
+        [Header("Automatic formations")]
+        [Tooltip("Group nearby allied AI pilots. Disable to leave only explicitly assigned flights.")]
+        [SerializeField] private bool automaticFormations = true;
+        [Tooltip("Formation preset for new flights. Leave empty to opt out.")]
+        [SerializeField] private FormationProfile flightProfile;
+        [SerializeField, Range(2, 12)] private int flightSize = 5;
+        [SerializeField, Min(10f)] private float joinRadius = 1100f;
+
+        public bool AutomaticFormations { get => automaticFormations; set => automaticFormations = value; }
+        public FormationProfile FlightProfile { get => flightProfile; set => flightProfile = value; }
+        public int FlightSize { get => flightSize; set => flightSize = Mathf.Clamp(value, 2, 12); }
+        public float JoinRadius { get => joinRadius; set => joinRadius = Mathf.Max(10f, value); }
+        public int AutomaticFlightCount => coordinator.Count;
+
         public LayerMask ObstacleMask => obstacleMask;
 
         private static readonly Unity.Profiling.ProfilerMarker RegistryMarker = new Unity.Profiling.ProfilerMarker("SpaceAI.Registry");
         private static readonly Unity.Profiling.ProfilerMarker SensingMarker = new Unity.Profiling.ProfilerMarker("SpaceAI.Sensing");
         private static readonly Unity.Profiling.ProfilerMarker PilotsMarker = new Unity.Profiling.ProfilerMarker("SpaceAI.Pilots");
         private static readonly Unity.Profiling.ProfilerMarker FormationsMarker = new Unity.Profiling.ProfilerMarker("SpaceAI.Formations");
+        private static readonly Unity.Profiling.ProfilerMarker RecruitmentMarker = new Unity.Profiling.ProfilerMarker("SpaceAI.Recruitment");
 
         private readonly List<AIPilot> pilots = new List<AIPilot>();
         private readonly List<Formation> formations = new List<Formation>();
+        private readonly FlightCoordinator coordinator = new FlightCoordinator();
         private readonly ObstacleSensing sensing = new ObstacleSensing();
         private readonly Stopwatch stopwatch = new Stopwatch();
         private ShipRegistry registry;
@@ -72,6 +88,13 @@ namespace SpaceAI2
             instance = this;
         }
 
+        private void Start()
+        {
+            if (automaticFormations && flightProfile != null) coordinator.WarmUp(this);
+        }
+
+        private void OnDisable() => coordinator.Clear();
+
         private void OnDestroy()
         {
             if (instance == this) instance = null;
@@ -91,6 +114,9 @@ namespace SpaceAI2
             }
 
             float dt = Time.deltaTime;
+            if ((automaticFormations && flightProfile != null) || coordinator.Count != 0)
+                using (RecruitmentMarker.Auto())
+                    coordinator.Tick(this, formations, dt);
             // All pilots see one set of stations computed from the same physics snapshot.
             if (formations.Count != 0)
                 using (FormationsMarker.Auto())

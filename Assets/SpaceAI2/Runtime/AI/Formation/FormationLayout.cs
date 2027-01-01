@@ -17,6 +17,8 @@ namespace SpaceAI2
         public Vector3 WorldVelocity;
         public Quaternion PairFrame;
         public Vector3 PairAngularVelocity;
+        public float Radius;
+        public float TrafficClearance;
         public float BrokenAt;
         private Vector3 start, tangent, detour;
 
@@ -58,8 +60,11 @@ namespace SpaceAI2
         private Quaternion orientation;
         private Vector3 angularVelocity;
         private bool moving;
+        private float leaderRadius, leaderClearance;
 
         public bool Changing => moving;
+        public float Spacing { get; private set; }
+        public float PaceThrottle { get; private set; }
         public ref FormationStation this[int i] => ref slots[i];
 
         public void Reset()
@@ -128,6 +133,7 @@ namespace SpaceAI2
             else
                 AssignSlots(remap);
 
+            FitHulls(group);
             if (group.Order == SquadOrder.SplitPairs)
                 for (int i = 2; i < count; i += 2)
                 {
@@ -136,6 +142,64 @@ namespace SpaceAI2
                     slots[i].PairAngularVelocity = Vector3.zero;
                 }
             PlanTransition(profile, leaderChanged);
+        }
+
+        // Scale the assigned shape, including asymmetric custom layouts, without editing the
+        // shared profile. A ship at its station must be outside both pilots' traffic envelopes.
+        private void FitHulls(Formation group)
+        {
+            float scaleSq = 1f;
+            float extent = 0f;
+            float pace = float.PositiveInfinity;
+            leaderRadius = group.Leader.Radius;
+            leaderClearance = group.LeaderPilot != null ? group.LeaderPilot.TrafficClearance : 1.5f;
+            for (int i = 0; i < count; i++)
+                extent = Mathf.Max(extent, slots[i].Goal.sqrMagnitude);
+            extent = Mathf.Sqrt(extent);
+            for (int i = 0; i < count; i++)
+            {
+                ref FormationStation s = ref slots[i];
+                ShipProfile hull = s.Pilot.Ship.Motor.Profile;
+                s.Radius = s.Pilot.Ship.Radius;
+                AIPilot ai = s.Pilot.Context.Pilot;
+                s.TrafficClearance = ai != null ? ai.TrafficClearance : 1.5f;
+                if (hull != null) pace = Mathf.Min(pace, Mathf.Max(hull.CruiseSpeed, hull.MaxSpeed * 0.8f));
+                // Coincident custom handles cannot be separated by scaling.
+                if (group.Shape == FormationShape.Custom && OverlapsStation(i))
+                {
+                    extent += Mathf.Max(5f, group.Profile.Spacing);
+                    s.Goal = Vector3.back * extent;
+                }
+                for (int j = -1; j < i; j++)
+                {
+                    Vector3 other = j < 0 ? Vector3.zero : slots[j].Goal;
+                    float distanceSq = (s.Goal - other).sqrMagnitude;
+                    float safe = Clearance(i, j);
+                    scaleSq = Mathf.Max(scaleSq, safe * safe / Mathf.Max(0.0001f, distanceSq));
+                }
+            }
+            float scale = Mathf.Sqrt(scaleSq);
+            ShipProfile leader = group.Leader.Motor.Profile;
+            PaceThrottle = leader != null ? leader.ThrottleFor(pace) : 1f;
+            Spacing = group.Profile.Spacing * scale;
+            if (scale > 1f)
+                for (int i = 0; i < count; i++) slots[i].Goal *= scale;
+        }
+
+        private bool OverlapsStation(int i)
+        {
+            Vector3 point = slots[i].Goal;
+            if (point.sqrMagnitude < 0.0001f) return true;
+            for (int j = 0; j < i; j++)
+                if ((point - slots[j].Goal).sqrMagnitude < 0.0001f) return true;
+            return false;
+        }
+
+        private float Clearance(int i, int j)
+        {
+            float radius = slots[i].Radius + (j < 0 ? leaderRadius : slots[j].Radius);
+            float margin = Mathf.Max(slots[i].TrafficClearance, j < 0 ? leaderClearance : slots[j].TrafficClearance);
+            return radius * Mathf.Max(1.5f, margin) * 1.1f;
         }
 
         private void PairByDistance(Vector3 leader)
@@ -227,7 +291,6 @@ namespace SpaceAI2
 
         private void SeparatePaths(float spacing)
         {
-            float clearance = spacing * 0.88f;
             for (int i = 0; i < count; i++)
             {
                 for (int j = -1; j < i; j++)
@@ -240,6 +303,7 @@ namespace SpaceAI2
                     float at = -Vector3.Dot(from, path) / length;
                     if (at <= 0f || at >= 1f) continue;
                     Vector3 miss = from + path * at;
+                    float clearance = Mathf.Max(spacing * 0.88f, Clearance(i, j));
                     if (miss.sqrMagnitude >= clearance * clearance) continue;
                     Vector3 normal = Vector3.Cross(from, to);
                     if (normal.sqrMagnitude < 0.01f) normal = TrafficAvoidance.PassingSide(path);

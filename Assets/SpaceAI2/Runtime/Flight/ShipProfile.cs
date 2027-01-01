@@ -6,7 +6,8 @@ namespace SpaceAI2
     public class ShipProfile : ScriptableObject
     {
         [Header("Speed, m/s")]
-        [Min(0f)] public float MinSpeed = 20f;
+        [Tooltip("Leave at zero to allow a full stop. A positive value keeps the ship moving at idle.")]
+        [Min(0f)] public float MinSpeed;
         [Min(0f)] public float CruiseSpeed = 60f;
         [Min(0f)] public float MaxSpeed = 90f;
         [Min(0f)] public float BoostSpeed = 140f;

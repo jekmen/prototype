@@ -22,6 +22,8 @@ namespace SpaceAI2
         [SerializeField, Min(10f)] private float patrolRadius = 800f;
         [Tooltip("Attack large ships in runs from their turrets' dead zones instead of dogfighting them.")]
         [SerializeField] private bool useAttackRuns = true;
+        [Tooltip("Allow the world to group this pilot with nearby allies. Explicit formations take priority.")]
+        [SerializeField] private bool allowAutoFormation = true;
 
         private const float ThreatCone = 25f;
         private const float RecentDamageTime = 2f;
@@ -79,6 +81,16 @@ namespace SpaceAI2
         /// <summary>Squad this ship flies in as a wingman, set by the formation.</summary>
         public Formation Formation { get; internal set; }
         public int Slot { get; internal set; } = -1;
+        public bool AllowAutoFormation { get => allowAutoFormation; set => allowAutoFormation = value; }
+        /// <summary>Automatic flight, including when this pilot is its leader.</summary>
+        public Formation AutomaticFlight { get; internal set; }
+        internal float SeparatedTime;
+        internal static bool TryFind(SpaceShip member, out CombatBrain brain) => brainOf.TryGetValue(member, out brain);
+        internal bool CanFormUp => allowAutoFormation && isActiveAndEnabled && pilot.isActiveAndEnabled &&
+            ship.Snapshot.Active && ship.Control == ShipControl.AI && ship.Motor.Profile != null &&
+            ship.Motor.Power > 0f && !IsAlive(ForcedTarget);
+        internal bool PaceFlight => Formation == null && (Current is PatrolBehavior or OrderBehavior ||
+            Current is InterceptBehavior && AutomaticFlight != null);
 
         internal void ReconsiderOrders()
         {
@@ -150,6 +162,8 @@ namespace SpaceAI2
 
         private void OnEnable()
         {
+            // ApplySetup can add this component after the pilot is already flying.
+            pilot.RefreshBrain();
             active.Add(this);
             brainOf[ship] = this;
             if (health != null) health.Damaged += OnDamaged;

@@ -49,7 +49,7 @@ namespace SpaceAI2
             };
         }
 
-        public static ShipInput Blend(ShipInput previous, ShipInput next, float response, float dt)
+        public static ShipInput Blend(ShipInput previous, ShipInput next, float response, float dt, bool emergency = false)
         {
             if (response <= 0f) return next;
             next = next.Clamped();
@@ -57,9 +57,17 @@ namespace SpaceAI2
             next.Pitch = Mathf.Lerp(previous.Pitch, next.Pitch, t);
             next.Yaw = Mathf.Lerp(previous.Yaw, next.Yaw, t);
             next.Roll = Mathf.Lerp(previous.Roll, next.Roll, t);
-            next.Strafe = Mathf.Lerp(previous.Strafe, next.Strafe, t);
-            next.Throttle = Mathf.Lerp(previous.Throttle, next.Throttle, t);
+            if (emergency) return next;
+            next.Strafe = BlendThrust(previous.Strafe, next.Strafe, t);
+            next.Throttle = BlendThrust(previous.Throttle, next.Throttle, t);
             return next;
+        }
+
+        private static float BlendThrust(float previous, float target, float t)
+        {
+            // Exponential smoothing can stall a few float steps short of idle and cause drift.
+            float value = Mathf.Lerp(previous, target, t);
+            return t > 0f && Mathf.Abs(target - value) < 0.00001f ? target : value;
         }
     }
 }
