@@ -14,7 +14,6 @@ SpaceAI 2 provides flight control, combat decision-making, formations, turrets, 
 | Tested desktop editors | Unity 2022.3.62f3 and 6000.3.9f1 on Windows. The desktop builds target Windows x86-64. |
 | Input Manager (Old) or Both | Uses `UnityEngine.Input` and the standard Mouse X and Mouse Y axes. Keep those axes in the Input Manager. |
 | Input System Package (New) | Install Unity's Input System package. Tested with 1.14.0, keyboard and mouse, processing events in Dynamic Update. The optional `SpaceAI2.InputSystem` assembly registers the backend at startup. No input action asset is required. |
-| Optional tests | With Unity Test Framework installed, open Test Runner → EditMode and run `SpaceAI2.Tests`. No test framework is required to play or build the demos. |
 
 Both input paths use the existing keyboard and mouse bindings. Key codes refer to physical keys in the new backend. For a gamepad or custom actions, drive `ShipMotor.Input` and the weapons directly with a controller of your own.
 

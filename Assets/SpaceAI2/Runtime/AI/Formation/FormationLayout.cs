@@ -1,8 +1,5 @@
 using System;
-using System.Runtime.CompilerServices;
 using UnityEngine;
-
-[assembly: InternalsVisibleTo("SpaceAI2.Tests")]
 
 namespace SpaceAI2
 {

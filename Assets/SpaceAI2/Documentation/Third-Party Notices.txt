@@ -1,9 +1,8 @@
 SpaceAI 2 | Third-party notices
 
 Unity components
-The Unity Editor supplies the engine and built-in modules. The Input System
-and Unity Test Framework are optional Unity packages installed separately
-through Package Manager. This distribution includes no copies of these packages.
+The Unity Editor supplies the engine and built-in modules. Unity's optional
+Input System is available separately through Package Manager.
 
 Audio
 The publisher created the seven weapon clips for beams, lasers, mortar
